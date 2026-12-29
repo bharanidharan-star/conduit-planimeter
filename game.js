@@ -63,6 +63,10 @@ const victoryStatsEl = document.getElementById("victory-stats");
 const victoryNextBtn = document.getElementById("victory-next-btn");
 const victoryReplayBtn = document.getElementById("victory-replay-btn");
 const victoryMenuBtn = document.getElementById("victory-menu-btn");
+const gameoverOverlayEl = document.getElementById("gameover-overlay");
+const gameoverStatsEl = document.getElementById("gameover-stats");
+const gameoverRetryBtn = document.getElementById("gameover-retry-btn");
+const gameoverMenuBtn = document.getElementById("gameover-menu-btn");
 const hudMenuBtn = document.getElementById("hud-menu-btn");
 const undoBtn = document.getElementById("undo-btn");
 const clearBtn = document.getElementById("clear-btn");
@@ -514,6 +518,7 @@ function setupSector(sectorNumber) {
   const hazardCount = sectorNumber === 1 ? 0 : Math.min(1 + Math.floor(sectorNumber / 2), 4);
 
   if (victoryOverlayEl) victoryOverlayEl.hidden = true;
+  if (gameoverOverlayEl) gameoverOverlayEl.hidden = true;
   if (tutorialBannerEl) tutorialBannerEl.hidden = sectorNumber !== 1;
 
   for (let i = 0; i < coreCount; i++) {
@@ -845,6 +850,17 @@ function showVictoryScreen(bonus) {
   }
 }
 
+function showGameOverScreen() {
+  playTone(130, 0.35, "sawtooth", 0.06);
+  gameState.running = false;
+  if (gameoverStatsEl) {
+    gameoverStatsEl.textContent = `Sector ${String(gameState.sector).padStart(2, "0")} failed  •  Captured: ${getCapturedPercentage()}%  •  Score: ${gameState.score}`;
+  }
+  if (gameoverOverlayEl) {
+    gameoverOverlayEl.hidden = false;
+  }
+}
+
 function handleCanvasClick(event) {
   if (!gameState.running) return;
   const rect = canvas.getBoundingClientRect();
@@ -1010,8 +1026,7 @@ function updatePlayer(dt) {
         spawnBurst(hazard.x, hazard.y, CONFIG.colors.hazard, 14);
         updateHUD();
         if (p.health <= 0) {
-          showToast("CRITICAL SURGE! REBOOTING SECTOR...");
-          setTimeout(() => setupSector(gameState.sector), 900);
+          showGameOverScreen();
         } else {
           showToast(`VOLTAGE SURGE HIT (-${dmg}% HP)`);
         }
@@ -1537,6 +1552,22 @@ if (victoryMenuBtn) {
   victoryMenuBtn.addEventListener("click", () => {
     playTone(440, 0.06, "sine");
     if (victoryOverlayEl) victoryOverlayEl.hidden = true;
+    showScreen("menu");
+  });
+}
+
+if (gameoverRetryBtn) {
+  gameoverRetryBtn.addEventListener("click", () => {
+    playTone(520, 0.08, "triangle");
+    setupSector(gameState.sector);
+    gameState.running = true;
+  });
+}
+
+if (gameoverMenuBtn) {
+  gameoverMenuBtn.addEventListener("click", () => {
+    playTone(440, 0.06, "sine");
+    if (gameoverOverlayEl) gameoverOverlayEl.hidden = true;
     showScreen("menu");
   });
 }

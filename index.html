@@ -274,7 +274,7 @@
         <div class="toast" id="status-toast" role="status" aria-live="polite"></div>
 
         <div class="victory-overlay" id="victory-overlay" hidden>
-          <div class="panel-card panel-card-compact">
+          <div class="panel-card panel-card-compact overlay-animate">
             <p class="panel-kicker text-emerald">SECTOR COMPLETE</p>
             <h2 id="victory-title">SECTOR 01 CLEARED</h2>
             <p class="exit-copy" id="victory-stats">Territory captured successfully.</p>
@@ -282,6 +282,18 @@
               <button id="victory-next-btn" class="btn btn-primary" type="button">NEXT SECTOR &rarr;</button>
               <button id="victory-replay-btn" class="btn btn-secondary" type="button">REPLAY</button>
               <button id="victory-menu-btn" class="btn btn-secondary" type="button">MENU</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="victory-overlay gameover-overlay" id="gameover-overlay" hidden>
+          <div class="panel-card panel-card-compact overlay-animate gameover-card">
+            <p class="panel-kicker text-crimson">SYSTEM FAILURE</p>
+            <h2 id="gameover-title">CIRCUIT OVERLOAD</h2>
+            <p class="exit-copy" id="gameover-stats">Player health reached zero.</p>
+            <div class="exit-actions">
+              <button id="gameover-retry-btn" class="btn btn-primary" type="button">RETRY SECTOR</button>
+              <button id="gameover-menu-btn" class="btn btn-secondary" type="button">MAIN MENU</button>
             </div>
           </div>
         </div>
