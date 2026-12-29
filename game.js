@@ -34,6 +34,7 @@ const settingGlowEl = document.getElementById("setting-glow");
 const settingBgFxEl = document.getElementById("setting-bg-fx");
 const settingParticlesEl = document.getElementById("setting-particles");
 const settingSoundEl = document.getElementById("setting-sound");
+const settingMusicEl = document.getElementById("setting-music");
 const saveSettingsBtn = document.getElementById("save-settings-btn");
 const resetProgressBtn = document.getElementById("reset-progress-btn");
 
@@ -100,6 +101,7 @@ const defaultSettings = {
   bgFx: true,
   particles: true,
   sound: true,
+  music: true,
 };
 
 let settings = { ...defaultSettings };
@@ -167,23 +169,65 @@ const bgState = {
 // ============================================================================
 
 let audioCtx = null;
+let musicInterval = null;
+let musicStep = 0;
+
+function ensureAudioCtx() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtx.state === "suspended") {
+    audioCtx.resume().catch(() => {});
+  }
+  return audioCtx;
+}
+
+function updateBackgroundMusic() {
+  if (!settings.music) {
+    if (musicInterval) {
+      clearInterval(musicInterval);
+      musicInterval = null;
+    }
+    return;
+  }
+  if (musicInterval) return;
+
+  const notes = [110, 130.81, 146.83, 164.81, 146.83, 130.81, 98, 123.47];
+  musicInterval = setInterval(() => {
+    if (!settings.music || gameState.activeScreen !== "game") return;
+    try {
+      const ctxA = ensureAudioCtx();
+      const osc = ctxA.createOscillator();
+      const gain = ctxA.createGain();
+      osc.type = "triangle";
+      osc.frequency.value = notes[musicStep % notes.length];
+      musicStep++;
+      gain.gain.setValueAtTime(0.018, ctxA.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctxA.currentTime + 0.42);
+      osc.connect(gain);
+      gain.connect(ctxA.destination);
+      osc.start();
+      osc.stop(ctxA.currentTime + 0.44);
+    } catch {
+      // Ignore audio errors before user gesture
+    }
+  }, 520);
+}
 
 function playTone(freq = 520, duration = 0.08, type = "sine", volume = 0.04) {
   if (!settings.sound) return;
   try {
-    if (!audioCtx) {
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    }
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
+    const ctxA = ensureAudioCtx();
+    const osc = ctxA.createOscillator();
+    const gain = ctxA.createGain();
     osc.type = type;
     osc.frequency.value = freq;
-    gain.gain.setValueAtTime(volume, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+    gain.gain.setValueAtTime(volume, ctxA.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctxA.currentTime + duration);
     osc.connect(gain);
-    gain.connect(audioCtx.destination);
+    gain.connect(ctxA.destination);
     osc.start();
-    osc.stop(audioCtx.currentTime + duration);
+    osc.stop(ctxA.currentTime + duration);
   } catch {
     // Audio unavailable
   }
@@ -202,6 +246,7 @@ function showScreen(name) {
   if (name === "game") {
     gameState.running = true;
     resizeCanvas();
+    updateBackgroundMusic();
   } else {
     gameState.running = false;
   }
@@ -247,6 +292,7 @@ function syncSettingsUI() {
   settingBgFxEl.checked = settings.bgFx;
   settingParticlesEl.checked = settings.particles;
   settingSoundEl.checked = settings.sound;
+  if (settingMusicEl) settingMusicEl.checked = settings.music;
 }
 
 function saveSettings() {
@@ -254,6 +300,8 @@ function saveSettings() {
   settings.bgFx = settingBgFxEl.checked;
   settings.particles = settingParticlesEl.checked;
   settings.sound = settingSoundEl.checked;
+  if (settingMusicEl) settings.music = settingMusicEl.checked;
+  updateBackgroundMusic();
   try {
     localStorage.setItem("cp_settings", JSON.stringify(settings));
   } catch {
