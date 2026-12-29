@@ -7,69 +7,255 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <header class="hud-header">
-      <div class="brand">
+  <!-- Futuristic animated background canvas (behind menu & HUD) -->
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+  <div class="scanlines" aria-hidden="true"></div>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN MENU SCREEN                                                      -->
+  <!-- ===================================================================== -->
+  <section class="screen screen-menu active" id="menu-screen" aria-label="Main Menu">
+    <div class="menu-container">
+      <div class="menu-badge">
         <span class="status-dot" aria-hidden="true"></span>
+        <span>HIGH-VOLTAGE GRID PROTOCOL v2.0</span>
+      </div>
+
+      <h1 class="menu-title" data-text="CONDUIT PLANIMETER">
+        CONDUIT<br /><span>PLANIMETER</span>
+      </h1>
+      <p class="menu-tagline">
+        Precision area-measurement puzzle set inside a futuristic electrical substation.
+      </p>
+
+      <nav class="menu-buttons" aria-label="Main Menu Navigation">
+        <button id="menu-play-btn" class="menu-btn menu-btn-primary" type="button">
+          <span class="btn-icon">&#9889;</span>
+          <span class="btn-label">PLAY</span>
+          <span class="btn-meta">SECTOR <span id="menu-play-sector">01</span></span>
+        </button>
+
+        <button id="menu-levels-btn" class="menu-btn" type="button">
+          <span class="btn-icon">&#9638;</span>
+          <span class="btn-label">LEVEL SELECTION</span>
+          <span class="btn-meta">6 SECTORS</span>
+        </button>
+
+        <button id="menu-instructions-btn" class="menu-btn" type="button">
+          <span class="btn-icon">&#9432;</span>
+          <span class="btn-label">INSTRUCTIONS</span>
+          <span class="btn-meta">MANUAL</span>
+        </button>
+
+        <button id="menu-settings-btn" class="menu-btn" type="button">
+          <span class="btn-icon">&#9881;</span>
+          <span class="btn-label">SETTINGS</span>
+          <span class="btn-meta">SYSTEM</span>
+        </button>
+
+        <button id="menu-exit-btn" class="menu-btn menu-btn-danger" type="button">
+          <span class="btn-icon">&#9211;</span>
+          <span class="btn-label">EXIT</span>
+          <span class="btn-meta">STANDBY</span>
+        </button>
+      </nav>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- LEVEL SELECTION SCREEN                                                -->
+  <!-- ===================================================================== -->
+  <section class="screen screen-panel" id="levels-screen" aria-label="Level Selection">
+    <div class="panel-card">
+      <header class="panel-header">
         <div>
-          <h1>CONDUIT PLANIMETER</h1>
-          <p class="subtitle">SUBSTATION SECTOR <span id="sector-label">01</span> &bull; GRID MEASUREMENT PROTOCOL</p>
+          <p class="panel-kicker">SUBSTATION MATRIX</p>
+          <h2>LEVEL SELECTION</h2>
+        </div>
+        <button class="btn btn-secondary back-to-menu-btn" type="button">&larr; MENU</button>
+      </header>
+
+      <div class="level-grid" id="level-grid">
+        <!-- Populated dynamically by game.js -->
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- INSTRUCTIONS SCREEN                                                   -->
+  <!-- ===================================================================== -->
+  <section class="screen screen-panel" id="instructions-screen" aria-label="Instructions">
+    <div class="panel-card">
+      <header class="panel-header">
+        <div>
+          <p class="panel-kicker">OPERATOR MANUAL</p>
+          <h2>INSTRUCTIONS</h2>
+        </div>
+        <button class="btn btn-secondary back-to-menu-btn" type="button">&larr; MENU</button>
+      </header>
+
+      <div class="instructions-grid">
+        <div class="instruction-card">
+          <span class="instruction-num">01</span>
+          <h3>Route the Conduit</h3>
+          <p>Click grid junctions to lay high-voltage conduit segments across the substation floor.</p>
+        </div>
+        <div class="instruction-card">
+          <span class="instruction-num">02</span>
+          <h3>Enclose Capacitor Cores</h3>
+          <p>Draw your path around every <span class="text-emerald">green capacitor core</span> to harvest its charge.</p>
+        </div>
+        <div class="instruction-card">
+          <span class="instruction-num">03</span>
+          <h3>Avoid Arc Hazards</h3>
+          <p>Keep <span class="text-crimson">red arc-fault pylons</span> outside your loop or the circuit will trip.</p>
+        </div>
+        <div class="instruction-card">
+          <span class="instruction-num">04</span>
+          <h3>Close &amp; Measure</h3>
+          <p>Click the <span class="text-amber">amber start junction</span> to close the loop. The planimeter calculates enclosed area in m&sup2;.</p>
         </div>
       </div>
 
-      <div class="hud-stats">
-        <div class="stat-card">
-          <span class="stat-label">SCORE</span>
-          <span class="stat-value" id="score-value">0</span>
-        </div>
-        <div class="stat-card">
-          <span class="stat-label">AREA</span>
-          <span class="stat-value" id="area-value">0 m²</span>
-        </div>
-        <div class="stat-card">
-          <span class="stat-label">TARGET</span>
-          <span class="stat-value accent-amber" id="target-value">120 m²</span>
-        </div>
-        <div class="stat-card">
-          <span class="stat-label">CORES</span>
-          <span class="stat-value accent-emerald" id="cores-value">0 / 3</span>
-        </div>
+      <div class="keybinds-row">
+        <span><kbd>CLICK</kbd> Place Junction</span>
+        <span><kbd>Z</kbd> Undo Node</span>
+        <span><kbd>ESC</kbd> Clear Loop</span>
+        <span><kbd>M</kbd> Main Menu</span>
       </div>
-    </header>
+    </div>
+  </section>
 
-    <main class="canvas-stage">
-      <canvas id="game-canvas" width="960" height="580" aria-label="Conduit Planimeter Game Canvas"></canvas>
-
-      <div class="overlay" id="start-overlay">
-        <div class="overlay-card">
-          <h2>SUBSTATION ONLINE</h2>
-          <p>
-            Click grid junctions to route a high-voltage conduit loop around
-            <span class="text-emerald">capacitor cores</span> while avoiding
-            <span class="text-crimson">arc hazards</span>.
-            Click the starting junction to close the loop and measure its area.
-          </p>
-          <button id="start-btn" class="btn btn-primary" type="button">INITIALIZE GRID</button>
+  <!-- ===================================================================== -->
+  <!-- SETTINGS SCREEN                                                       -->
+  <!-- ===================================================================== -->
+  <section class="screen screen-panel" id="settings-screen" aria-label="Settings">
+    <div class="panel-card">
+      <header class="panel-header">
+        <div>
+          <p class="panel-kicker">SYSTEM CONFIGURATION</p>
+          <h2>SETTINGS</h2>
         </div>
+        <button class="btn btn-secondary back-to-menu-btn" type="button">&larr; MENU</button>
+      </header>
+
+      <div class="settings-list">
+        <label class="setting-row">
+          <div>
+            <span class="setting-title">Electrical Glow Effects</span>
+            <span class="setting-desc">Enable neon bloom on conduits, cores, and hazards.</span>
+          </div>
+          <input type="checkbox" id="setting-glow" checked />
+        </label>
+
+        <label class="setting-row">
+          <div>
+            <span class="setting-title">Background Circuit Animation</span>
+            <span class="setting-desc">Animate ambient energy pulses and arcs behind the UI.</span>
+          </div>
+          <input type="checkbox" id="setting-bg-fx" checked />
+        </label>
+
+        <label class="setting-row">
+          <div>
+            <span class="setting-title">Particle Bursts</span>
+            <span class="setting-desc">Show spark bursts when placing junctions and closing loops.</span>
+          </div>
+          <input type="checkbox" id="setting-particles" checked />
+        </label>
+
+        <label class="setting-row">
+          <div>
+            <span class="setting-title">Sound Effects (Synth)</span>
+            <span class="setting-desc">Play subtle Web Audio substation tones on actions.</span>
+          </div>
+          <input type="checkbox" id="setting-sound" checked />
+        </label>
       </div>
 
-      <div class="toast" id="status-toast" role="status" aria-live="polite"></div>
-    </main>
+      <div class="panel-footer">
+        <button id="reset-progress-btn" class="btn btn-danger-outline" type="button">RESET PROGRESS</button>
+        <button id="save-settings-btn" class="btn btn-primary" type="button">APPLY &amp; RETURN</button>
+      </div>
+    </div>
+  </section>
 
-    <footer class="hud-footer">
-      <div class="controls-group">
-        <button id="undo-btn" class="btn btn-secondary" type="button">UNDO NODE</button>
-        <button id="clear-btn" class="btn btn-secondary" type="button">CLEAR LOOP</button>
-        <button id="reset-btn" class="btn btn-secondary" type="button">RESET SECTOR</button>
+  <!-- ===================================================================== -->
+  <!-- EXIT / STANDBY SCREEN                                                 -->
+  <!-- ===================================================================== -->
+  <section class="screen screen-panel" id="exit-screen" aria-label="Exit Substation">
+    <div class="panel-card panel-card-compact">
+      <p class="panel-kicker text-crimson">POWER DOWN SEQUENCE</p>
+      <h2>DISCONNECT FROM GRID?</h2>
+      <p class="exit-copy">
+        Your unlocked sectors and settings are saved locally in this browser.
+        You can return to the main menu anytime or close this tab.
+      </p>
+      <div class="exit-actions">
+        <button id="exit-cancel-btn" class="btn btn-primary" type="button">RETURN TO MENU</button>
+        <button id="exit-confirm-btn" class="btn btn-danger-outline" type="button">ENTER STANDBY</button>
       </div>
-      <div class="hint-text">
-        <span>CLICK: Place Junction</span>
-        <span>CLOSE: Click Start Node</span>
-        <span>Z: Undo</span>
-        <span>ESC: Clear</span>
-      </div>
-    </footer>
-  </div>
+      <p class="standby-msg" id="standby-msg" hidden>
+        SUBSTATION IN STANDBY &mdash; SAFE TO CLOSE TAB.
+      </p>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- GAMEPLAY SCREEN                                                       -->
+  <!-- ===================================================================== -->
+  <section class="screen screen-game" id="game-screen" aria-label="Game Screen">
+    <div class="app-shell">
+      <header class="hud-header">
+        <div class="brand">
+          <span class="status-dot" aria-hidden="true"></span>
+          <div>
+            <h1>CONDUIT PLANIMETER</h1>
+            <p class="subtitle">SUBSTATION SECTOR <span id="sector-label">01</span> &bull; GRID MEASUREMENT PROTOCOL</p>
+          </div>
+        </div>
+
+        <div class="hud-stats">
+          <div class="stat-card">
+            <span class="stat-label">SCORE</span>
+            <span class="stat-value" id="score-value">0</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">AREA</span>
+            <span class="stat-value" id="area-value">0 m&sup2;</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">TARGET</span>
+            <span class="stat-value accent-amber" id="target-value">120 m&sup2;</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">CORES</span>
+            <span class="stat-value accent-emerald" id="cores-value">0 / 3</span>
+          </div>
+        </div>
+      </header>
+
+      <main class="canvas-stage">
+        <canvas id="game-canvas" width="960" height="580" aria-label="Conduit Planimeter Game Canvas"></canvas>
+        <div class="toast" id="status-toast" role="status" aria-live="polite"></div>
+      </main>
+
+      <footer class="hud-footer">
+        <div class="controls-group">
+          <button id="hud-menu-btn" class="btn btn-secondary" type="button">&larr; MENU</button>
+          <button id="undo-btn" class="btn btn-secondary" type="button">UNDO NODE</button>
+          <button id="clear-btn" class="btn btn-secondary" type="button">CLEAR LOOP</button>
+          <button id="reset-btn" class="btn btn-secondary" type="button">RESET SECTOR</button>
+        </div>
+        <div class="hint-text">
+          <span>CLICK: Place Junction</span>
+          <span>CLOSE: Click Start Node</span>
+          <span>Z: Undo</span>
+          <span>ESC: Clear</span>
+        </div>
+      </footer>
+    </div>
+  </section>
 
   <script src="game.js"></script>
 </body>

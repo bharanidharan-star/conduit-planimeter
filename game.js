@@ -1,33 +1,68 @@
 // ============================================================================
-// CONDUIT PLANIMETER - 2D HTML5 Canvas Game
+// CONDUIT PLANIMETER - 2D HTML5 Canvas Game & Menu System
 // Futuristic Electrical Substation Theme
 // ============================================================================
+
+const bgCanvas = document.getElementById("bg-canvas");
+const bgCtx = bgCanvas.getContext("2d");
 
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
 
-// HUD DOM references
+// Screens
+const screens = {
+  menu: document.getElementById("menu-screen"),
+  levels: document.getElementById("levels-screen"),
+  instructions: document.getElementById("instructions-screen"),
+  settings: document.getElementById("settings-screen"),
+  exit: document.getElementById("exit-screen"),
+  game: document.getElementById("game-screen"),
+};
+
+// Menu & Panel DOM
+const menuPlayBtn = document.getElementById("menu-play-btn");
+const menuPlaySectorEl = document.getElementById("menu-play-sector");
+const menuLevelsBtn = document.getElementById("menu-levels-btn");
+const menuInstructionsBtn = document.getElementById("menu-instructions-btn");
+const menuSettingsBtn = document.getElementById("menu-settings-btn");
+const menuExitBtn = document.getElementById("menu-exit-btn");
+const levelGridEl = document.getElementById("level-grid");
+const backToMenuBtns = document.querySelectorAll(".back-to-menu-btn");
+
+// Settings DOM
+const settingGlowEl = document.getElementById("setting-glow");
+const settingBgFxEl = document.getElementById("setting-bg-fx");
+const settingParticlesEl = document.getElementById("setting-particles");
+const settingSoundEl = document.getElementById("setting-sound");
+const saveSettingsBtn = document.getElementById("save-settings-btn");
+const resetProgressBtn = document.getElementById("reset-progress-btn");
+
+// Exit DOM
+const exitCancelBtn = document.getElementById("exit-cancel-btn");
+const exitConfirmBtn = document.getElementById("exit-confirm-btn");
+const standbyMsgEl = document.getElementById("standby-msg");
+
+// HUD DOM
 const sectorLabelEl = document.getElementById("sector-label");
 const scoreValueEl = document.getElementById("score-value");
 const areaValueEl = document.getElementById("area-value");
 const targetValueEl = document.getElementById("target-value");
 const coresValueEl = document.getElementById("cores-value");
-const startOverlayEl = document.getElementById("start-overlay");
 const statusToastEl = document.getElementById("status-toast");
-
-const startBtn = document.getElementById("start-btn");
+const hudMenuBtn = document.getElementById("hud-menu-btn");
 const undoBtn = document.getElementById("undo-btn");
 const clearBtn = document.getElementById("clear-btn");
 const resetBtn = document.getElementById("reset-btn");
 
 // ============================================================================
-// Game Configuration & Variables
+// Configuration, Persistent Settings & Game Variables
 // ============================================================================
 
+const TOTAL_SECTORS = 6;
+
 const CONFIG = {
-  gridSize: 48, // pixels per substation grid cell (represents 10 m²)
+  gridSize: 48,
   areaPerCell: 10,
-  snapRadius: 20,
   closeLoopRadius: 22,
   colors: {
     bg: "#07101d",
@@ -47,18 +82,40 @@ const CONFIG = {
   },
 };
 
+const defaultSettings = {
+  glow: true,
+  bgFx: true,
+  particles: true,
+  sound: true,
+};
+
+let settings = { ...defaultSettings };
+let unlockedSector = 1;
+
+try {
+  const savedSettings = JSON.parse(localStorage.getItem("cp_settings") || "null");
+  if (savedSettings) settings = { ...defaultSettings, ...savedSettings };
+  const savedSector = parseInt(localStorage.getItem("cp_unlocked_sector") || "1", 10);
+  if (!Number.isNaN(savedSector) && savedSector >= 1) {
+    unlockedSector = Math.min(savedSector, TOTAL_SECTORS);
+  }
+} catch {
+  // Ignore storage errors
+}
+
 const gameState = {
+  activeScreen: "menu",
   running: false,
   sector: 1,
   score: 0,
   targetArea: 120,
   measuredArea: 0,
   loopClosed: false,
-  loopPoints: [], // array of { gx, gy, x, y }
-  hoverNode: null, // snapped junction under mouse
+  loopPoints: [],
+  hoverNode: null,
   mouse: { x: 0, y: 0, inside: false },
-  cores: [], // capacitor cores to enclose
-  hazards: [], // arc-fault pylons to avoid
+  cores: [],
+  hazards: [],
   particles: [],
   pulseTime: 0,
   lastFrameTime: 0,
@@ -66,15 +123,207 @@ const gameState = {
   viewport: { width: 960, height: 580, offsetX: 0, offsetY: 0, cols: 0, rows: 0 },
 };
 
+// Ambient background animation nodes
+const bgState = {
+  width: window.innerWidth,
+  height: window.innerHeight,
+  pulses: [],
+};
+
 // ============================================================================
-// Canvas Sizing & Grid Initialization
+// Subtle Web Audio Synth
+// ============================================================================
+
+let audioCtx = null;
+
+function playTone(freq = 520, duration = 0.08, type = "sine", volume = 0.04) {
+  if (!settings.sound) return;
+  try {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  } catch {
+    // Audio unavailable
+  }
+}
+
+// ============================================================================
+// Screen Navigation
+// ============================================================================
+
+function showScreen(name) {
+  gameState.activeScreen = name;
+  Object.entries(screens).forEach(([key, el]) => {
+    el.classList.toggle("active", key === name);
+  });
+
+  if (name === "game") {
+    gameState.running = true;
+    resizeCanvas();
+  } else {
+    gameState.running = false;
+  }
+
+  if (name === "levels") renderLevelGrid();
+  if (name === "settings") syncSettingsUI();
+  if (name === "exit") standbyMsgEl.hidden = true;
+  if (name === "menu") {
+    menuPlaySectorEl.textContent = String(unlockedSector).padStart(2, "0");
+  }
+}
+
+function renderLevelGrid() {
+  levelGridEl.innerHTML = "";
+  for (let i = 1; i <= TOTAL_SECTORS; i++) {
+    const unlocked = i <= unlockedSector;
+    const cores = Math.min(3 + Math.floor((i - 1) / 2), 6);
+    const hazards = Math.min(1 + Math.floor(i / 2), 4);
+    const target = 80 + i * 40;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "level-tile";
+    btn.disabled = !unlocked;
+    btn.innerHTML = `
+      <div class="level-num">SECTOR ${String(i).padStart(2, "0")}</div>
+      <div class="level-meta">
+        ${unlocked ? `CORES: ${cores} &bull; HAZARDS: ${hazards}<br/>TARGET: ${target} m&sup2;` : "LOCKED<br/>CLEAR PREVIOUS"}
+      </div>
+    `;
+    btn.addEventListener("click", () => {
+      playTone(620, 0.09, "triangle");
+      setupSector(i);
+      showScreen("game");
+      showToast(`SECTOR ${String(i).padStart(2, "0")} INITIALIZED`);
+    });
+    levelGridEl.appendChild(btn);
+  }
+}
+
+function syncSettingsUI() {
+  settingGlowEl.checked = settings.glow;
+  settingBgFxEl.checked = settings.bgFx;
+  settingParticlesEl.checked = settings.particles;
+  settingSoundEl.checked = settings.sound;
+}
+
+function saveSettings() {
+  settings.glow = settingGlowEl.checked;
+  settings.bgFx = settingBgFxEl.checked;
+  settings.particles = settingParticlesEl.checked;
+  settings.sound = settingSoundEl.checked;
+  try {
+    localStorage.setItem("cp_settings", JSON.stringify(settings));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+// ============================================================================
+// Futuristic Ambient Background Canvas
+// ============================================================================
+
+function resizeBgCanvas() {
+  bgState.width = window.innerWidth;
+  bgState.height = window.innerHeight;
+  bgCanvas.width = bgState.width;
+  bgCanvas.height = bgState.height;
+
+  bgState.pulses = [];
+  const count = 18;
+  for (let i = 0; i < count; i++) {
+    bgState.pulses.push({
+      x: Math.random() * bgState.width,
+      y: Math.random() * bgState.height,
+      horizontal: Math.random() > 0.5,
+      speed: 35 + Math.random() * 55,
+      length: 50 + Math.random() * 90,
+      alpha: 0.25 + Math.random() * 0.4,
+    });
+  }
+}
+
+function renderBackground(dt) {
+  const { width, height } = bgState;
+  bgCtx.fillStyle = "#050a12";
+  bgCtx.fillRect(0, 0, width, height);
+
+  // Subtle radial glow
+  const grad = bgCtx.createRadialGradient(width * 0.5, height * 0.4, 40, width * 0.5, height * 0.5, width * 0.7);
+  grad.addColorStop(0, "rgba(14, 165, 233, 0.14)");
+  grad.addColorStop(0.5, "rgba(16, 185, 129, 0.04)");
+  grad.addColorStop(1, "rgba(5, 10, 18, 0)");
+  bgCtx.fillStyle = grad;
+  bgCtx.fillRect(0, 0, width, height);
+
+  // Background circuit grid
+  const step = 64;
+  bgCtx.strokeStyle = "rgba(34, 211, 238, 0.06)";
+  bgCtx.lineWidth = 1;
+  bgCtx.beginPath();
+  for (let x = 0; x < width; x += step) {
+    bgCtx.moveTo(x, 0);
+    bgCtx.lineTo(x, height);
+  }
+  for (let y = 0; y < height; y += step) {
+    bgCtx.moveTo(0, y);
+    bgCtx.lineTo(width, y);
+  }
+  bgCtx.stroke();
+
+  if (!settings.bgFx) return;
+
+  // Flowing electrical pulses along grid lines
+  for (const p of bgState.pulses) {
+    if (p.horizontal) {
+      p.x += p.speed * dt;
+      if (p.x - p.length > width) p.x = -p.length;
+      const g = bgCtx.createLinearGradient(p.x - p.length, p.y, p.x, p.y);
+      g.addColorStop(0, "rgba(34, 211, 238, 0)");
+      g.addColorStop(1, `rgba(34, 211, 238, ${p.alpha})`);
+      bgCtx.strokeStyle = g;
+      bgCtx.lineWidth = 2;
+      bgCtx.beginPath();
+      bgCtx.moveTo(p.x - p.length, p.y);
+      bgCtx.lineTo(p.x, p.y);
+      bgCtx.stroke();
+    } else {
+      p.y += p.speed * dt;
+      if (p.y - p.length > height) p.y = -p.length;
+      const g = bgCtx.createLinearGradient(p.x, p.y - p.length, p.x, p.y);
+      g.addColorStop(0, "rgba(16, 185, 129, 0)");
+      g.addColorStop(1, `rgba(16, 185, 129, ${p.alpha * 0.85})`);
+      bgCtx.strokeStyle = g;
+      bgCtx.lineWidth = 2;
+      bgCtx.beginPath();
+      bgCtx.moveTo(p.x, p.y - p.length);
+      bgCtx.lineTo(p.x, p.y);
+      bgCtx.stroke();
+    }
+  }
+}
+
+// ============================================================================
+// Game Canvas Sizing & Grid Initialization
 // ============================================================================
 
 function resizeCanvas() {
   const stage = canvas.parentElement;
+  if (!stage) return;
   const rect = stage.getBoundingClientRect();
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  if (rect.width === 0 || rect.height === 0) return;
 
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = Math.max(320, Math.floor(rect.width * dpr));
   canvas.height = Math.max(240, Math.floor(rect.height * dpr));
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -92,7 +341,6 @@ function resizeCanvas() {
   gameState.viewport.offsetX = Math.floor((rect.width - gridPixelW) / 2);
   gameState.viewport.offsetY = Math.floor((rect.height - gridPixelH) / 2);
 
-  // Recalculate screen positions for active entities after resize
   syncEntityPositions();
 }
 
@@ -106,7 +354,6 @@ function gridToScreen(gx, gy) {
 function screenToNearestGrid(x, y) {
   const gx = Math.round((x - gameState.viewport.offsetX) / CONFIG.gridSize);
   const gy = Math.round((y - gameState.viewport.offsetY) / CONFIG.gridSize);
-
   const clampedGx = Math.max(0, Math.min(gameState.viewport.cols, gx));
   const clampedGy = Math.max(0, Math.min(gameState.viewport.rows, gy));
   const pos = gridToScreen(clampedGx, clampedGy);
@@ -166,27 +413,13 @@ function setupSector(sectorNumber) {
   for (let i = 0; i < coreCount; i++) {
     const cell = pickCell();
     const pos = gridToScreen(cell.gx, cell.gy);
-    gameState.cores.push({
-      gx: cell.gx,
-      gy: cell.gy,
-      x: pos.x,
-      y: pos.y,
-      captured: false,
-      phase: Math.random() * Math.PI * 2,
-    });
+    gameState.cores.push({ gx: cell.gx, gy: cell.gy, x: pos.x, y: pos.y, captured: false, phase: Math.random() * Math.PI * 2 });
   }
 
   for (let i = 0; i < hazardCount; i++) {
     const cell = pickCell();
     const pos = gridToScreen(cell.gx, cell.gy);
-    gameState.hazards.push({
-      gx: cell.gx,
-      gy: cell.gy,
-      x: pos.x,
-      y: pos.y,
-      tripped: false,
-      phase: Math.random() * Math.PI * 2,
-    });
+    gameState.hazards.push({ gx: cell.gx, gy: cell.gy, x: pos.x, y: pos.y, tripped: false, phase: Math.random() * Math.PI * 2 });
   }
 
   gameState.targetArea = 80 + sectorNumber * 40;
@@ -194,7 +427,7 @@ function setupSector(sectorNumber) {
 }
 
 // ============================================================================
-// Planimeter Math (Shoelace Formula & Point-in-Polygon)
+// Planimeter Math
 // ============================================================================
 
 function computePolygonArea(points) {
@@ -215,10 +448,7 @@ function isPointInPolygon(px, py, points) {
     const yi = points[i].gy;
     const xj = points[j].gx;
     const yj = points[j].gy;
-
-    const intersect =
-      yi > py !== yj > py &&
-      px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-9) + xi;
+    const intersect = yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-9) + xi;
     if (intersect) inside = !inside;
   }
   return inside;
@@ -229,12 +459,12 @@ function isPointInPolygon(px, py, points) {
 // ============================================================================
 
 function spawnBurst(x, y, color, count = 14) {
+  if (!settings.particles) return;
   for (let i = 0; i < count; i++) {
     const angle = (Math.PI * 2 * i) / count + Math.random() * 0.35;
     const speed = 40 + Math.random() * 90;
     gameState.particles.push({
-      x,
-      y,
+      x, y,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
       life: 1,
@@ -264,7 +494,7 @@ function updateHUD() {
 }
 
 // ============================================================================
-// Player Interaction
+// Gameplay Interaction
 // ============================================================================
 
 function closeAndMeasureLoop() {
@@ -286,6 +516,7 @@ function closeAndMeasureLoop() {
   }
 
   if (hazardHit) {
+    playTone(180, 0.25, "sawtooth", 0.05);
     showToast("ARC FAULT DETECTED! AVOID RED PYLONS");
     updateHUD();
     return;
@@ -304,10 +535,23 @@ function closeAndMeasureLoop() {
   if (allCaptured && gameState.measuredArea >= gameState.targetArea * 0.5) {
     const bonus = Math.round(gameState.measuredArea + newlyCaptured * 100);
     gameState.score += bonus;
+    playTone(760, 0.16, "triangle", 0.06);
+
+    if (gameState.sector >= unlockedSector && unlockedSector < TOTAL_SECTORS) {
+      unlockedSector = gameState.sector + 1;
+      try {
+        localStorage.setItem("cp_unlocked_sector", String(unlockedSector));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    const nextSector = gameState.sector < TOTAL_SECTORS ? gameState.sector + 1 : 1;
     showToast(`SECTOR ${String(gameState.sector).padStart(2, "0")} CLEARED (+${bonus})`);
     updateHUD();
-    setTimeout(() => setupSector(gameState.sector + 1), 1300);
+    setTimeout(() => setupSector(nextSector), 1300);
   } else {
+    playTone(540, 0.1, "sine", 0.04);
     showToast(`MEASURED ${Math.round(gameState.measuredArea)} m² • ${newlyCaptured} CORES ENCLOSED`);
     updateHUD();
   }
@@ -315,7 +559,6 @@ function closeAndMeasureLoop() {
 
 function handleCanvasClick(event) {
   if (!gameState.running) return;
-
   const rect = canvas.getBoundingClientRect();
   const x = event.clientX - rect.left;
   const y = event.clientY - rect.top;
@@ -328,42 +571,37 @@ function handleCanvasClick(event) {
     for (const h of gameState.hazards) h.tripped = false;
   }
 
-  // Closing the loop by clicking the starting junction
   if (gameState.loopPoints.length >= 3) {
     const first = gameState.loopPoints[0];
-    const dist = Math.hypot(node.x - first.x, node.y - first.y);
-    if (dist <= CONFIG.closeLoopRadius) {
+    if (Math.hypot(node.x - first.x, node.y - first.y) <= CONFIG.closeLoopRadius) {
       closeAndMeasureLoop();
       return;
     }
   }
 
-  // Prevent duplicating the exact last vertex
   const last = gameState.loopPoints[gameState.loopPoints.length - 1];
   if (last && last.gx === node.gx && last.gy === node.gy) return;
 
   gameState.loopPoints.push(node);
+  playTone(460 + gameState.loopPoints.length * 22, 0.05, "sine", 0.03);
   spawnBurst(node.x, node.y, CONFIG.colors.conduit, 6);
   updateHUD();
 }
 
 function handleMouseMove(event) {
   const rect = canvas.getBoundingClientRect();
-  const x = event.clientX - rect.left;
-  const y = event.clientY - rect.top;
-  gameState.mouse.x = x;
-  gameState.mouse.y = y;
+  gameState.mouse.x = event.clientX - rect.left;
+  gameState.mouse.y = event.clientY - rect.top;
   gameState.mouse.inside = true;
-  gameState.hoverNode = screenToNearestGrid(x, y);
+  gameState.hoverNode = screenToNearestGrid(gameState.mouse.x, gameState.mouse.y);
 }
 
 // ============================================================================
-// Update & Render Loop
+// Game Update & Render
 // ============================================================================
 
 function update(dt) {
   gameState.pulseTime += dt;
-
   for (let i = gameState.particles.length - 1; i >= 0; i--) {
     const p = gameState.particles[i];
     p.x += p.vx * dt;
@@ -377,11 +615,9 @@ function update(dt) {
 
 function drawGrid() {
   const { width, height, offsetX, offsetY, cols, rows } = gameState.viewport;
-
   ctx.fillStyle = CONFIG.colors.bg;
   ctx.fillRect(0, 0, width, height);
 
-  // Substation blueprint lines
   ctx.lineWidth = 1;
   for (let c = 0; c <= cols; c++) {
     const x = offsetX + c * CONFIG.gridSize;
@@ -391,7 +627,6 @@ function drawGrid() {
     ctx.lineTo(x, offsetY + rows * CONFIG.gridSize);
     ctx.stroke();
   }
-
   for (let r = 0; r <= rows; r++) {
     const y = offsetY + r * CONFIG.gridSize;
     ctx.strokeStyle = r % 4 === 0 ? CONFIG.colors.gridMajor : CONFIG.colors.gridMinor;
@@ -401,27 +636,25 @@ function drawGrid() {
     ctx.stroke();
   }
 
-  // Junction nodes
   ctx.fillStyle = CONFIG.colors.junction;
   for (let c = 0; c <= cols; c++) {
     for (let r = 0; r <= rows; r++) {
-      const x = offsetX + c * CONFIG.gridSize;
-      const y = offsetY + r * CONFIG.gridSize;
       ctx.beginPath();
-      ctx.arc(x, y, 2, 0, Math.PI * 2);
+      ctx.arc(offsetX + c * CONFIG.gridSize, offsetY + r * CONFIG.gridSize, 2, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 }
 
 function drawEntities() {
-  // Capacitor Cores (targets)
   for (const core of gameState.cores) {
     const pulse = 1 + Math.sin(gameState.pulseTime * 3.5 + core.phase) * 0.14;
     ctx.save();
     ctx.translate(core.x, core.y);
-    ctx.shadowColor = CONFIG.colors.coreGlow;
-    ctx.shadowBlur = core.captured ? 22 : 14;
+    if (settings.glow) {
+      ctx.shadowColor = CONFIG.colors.coreGlow;
+      ctx.shadowBlur = core.captured ? 22 : 14;
+    }
     ctx.strokeStyle = CONFIG.colors.core;
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -435,14 +668,15 @@ function drawEntities() {
     ctx.restore();
   }
 
-  // Arc-Fault Hazards
   for (const hazard of gameState.hazards) {
     const pulse = 1 + Math.sin(gameState.pulseTime * 5 + hazard.phase) * 0.1;
     const s = 11 * pulse;
     ctx.save();
     ctx.translate(hazard.x, hazard.y);
-    ctx.shadowColor = CONFIG.colors.hazardGlow;
-    ctx.shadowBlur = hazard.tripped ? 26 : 14;
+    if (settings.glow) {
+      ctx.shadowColor = CONFIG.colors.hazardGlow;
+      ctx.shadowBlur = hazard.tripped ? 26 : 14;
+    }
     ctx.strokeStyle = CONFIG.colors.hazard;
     ctx.lineWidth = 2.2;
     ctx.beginPath();
@@ -451,7 +685,6 @@ function drawEntities() {
     ctx.lineTo(-s, s * 0.85);
     ctx.closePath();
     ctx.stroke();
-
     ctx.fillStyle = hazard.tripped ? "#fca5a5" : "rgba(239, 68, 68, 0.35)";
     ctx.fill();
     ctx.restore();
@@ -465,29 +698,24 @@ function drawConduitLoop() {
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length; i++) {
-      ctx.lineTo(pts[i].x, pts[i].y);
-    }
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
     if (gameState.loopClosed) {
       ctx.closePath();
-      ctx.fillStyle = gameState.hazards.some((h) => h.tripped)
-        ? "rgba(239, 68, 68, 0.16)"
-        : CONFIG.colors.loopFill;
+      ctx.fillStyle = gameState.hazards.some((h) => h.tripped) ? "rgba(239, 68, 68, 0.16)" : CONFIG.colors.loopFill;
       ctx.fill();
     }
     ctx.strokeStyle = gameState.loopClosed
-      ? gameState.hazards.some((h) => h.tripped)
-        ? CONFIG.colors.hazard
-        : CONFIG.colors.loopStroke
+      ? gameState.hazards.some((h) => h.tripped) ? CONFIG.colors.hazard : CONFIG.colors.loopStroke
       : CONFIG.colors.conduit;
     ctx.lineWidth = 3;
-    ctx.shadowColor = CONFIG.colors.conduitGlow;
-    ctx.shadowBlur = 12;
+    if (settings.glow) {
+      ctx.shadowColor = CONFIG.colors.conduitGlow;
+      ctx.shadowBlur = 12;
+    }
     ctx.stroke();
     ctx.restore();
   }
 
-  // Live preview segment from last point to hovered junction
   if (gameState.running && !gameState.loopClosed && pts.length > 0 && gameState.hoverNode) {
     const last = pts[pts.length - 1];
     ctx.save();
@@ -501,21 +729,21 @@ function drawConduitLoop() {
     ctx.restore();
   }
 
-  // Loop vertices
   for (let i = 0; i < pts.length; i++) {
     const pt = pts[i];
     const isStart = i === 0;
     ctx.save();
     ctx.fillStyle = isStart ? CONFIG.colors.amber : CONFIG.colors.conduit;
-    ctx.shadowColor = isStart ? CONFIG.colors.amber : CONFIG.colors.conduitGlow;
-    ctx.shadowBlur = 12;
+    if (settings.glow) {
+      ctx.shadowColor = isStart ? CONFIG.colors.amber : CONFIG.colors.conduitGlow;
+      ctx.shadowBlur = 12;
+    }
     ctx.beginPath();
     ctx.arc(pt.x, pt.y, isStart ? 7 : 5, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
 
-  // Hovered junction reticle
   if (gameState.running && gameState.hoverNode && gameState.mouse.inside) {
     ctx.save();
     ctx.strokeStyle = CONFIG.colors.junctionHover;
@@ -539,36 +767,99 @@ function drawParticles() {
   }
 }
 
-function render() {
-  drawGrid();
-  drawEntities();
-  drawConduitLoop();
-  drawParticles();
-}
-
-function gameLoop(timestamp) {
+function mainLoop(timestamp) {
   if (!gameState.lastFrameTime) gameState.lastFrameTime = timestamp;
   const dt = Math.min((timestamp - gameState.lastFrameTime) / 1000, 0.05);
   gameState.lastFrameTime = timestamp;
 
-  update(dt);
-  render();
-  requestAnimationFrame(gameLoop);
+  renderBackground(dt);
+
+  if (gameState.activeScreen === "game") {
+    update(dt);
+    drawGrid();
+    drawEntities();
+    drawConduitLoop();
+    drawParticles();
+  }
+
+  requestAnimationFrame(mainLoop);
 }
 
 // ============================================================================
-// Controls & Event Listeners
+// Event Wiring
 // ============================================================================
 
-startBtn.addEventListener("click", () => {
-  gameState.running = true;
-  startOverlayEl.classList.add("hidden");
-  showToast("SUBSTATION ONLINE — ROUTE YOUR CONDUIT LOOP");
+menuPlayBtn.addEventListener("click", () => {
+  playTone(640, 0.09, "triangle");
+  setupSector(unlockedSector);
+  showScreen("game");
+  showToast(`SECTOR ${String(unlockedSector).padStart(2, "0")} ONLINE`);
+});
+
+menuLevelsBtn.addEventListener("click", () => {
+  playTone(540, 0.06, "sine");
+  showScreen("levels");
+});
+
+menuInstructionsBtn.addEventListener("click", () => {
+  playTone(540, 0.06, "sine");
+  showScreen("instructions");
+});
+
+menuSettingsBtn.addEventListener("click", () => {
+  playTone(540, 0.06, "sine");
+  showScreen("settings");
+});
+
+menuExitBtn.addEventListener("click", () => {
+  playTone(320, 0.1, "sawtooth", 0.03);
+  showScreen("exit");
+});
+
+backToMenuBtns.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    playTone(460, 0.05, "sine");
+    showScreen("menu");
+  });
+});
+
+saveSettingsBtn.addEventListener("click", () => {
+  saveSettings();
+  playTone(680, 0.08, "triangle");
+  showScreen("menu");
+});
+
+resetProgressBtn.addEventListener("click", () => {
+  unlockedSector = 1;
+  gameState.score = 0;
+  try {
+    localStorage.removeItem("cp_unlocked_sector");
+  } catch {
+    // Ignore storage errors
+  }
+  playTone(260, 0.14, "sawtooth", 0.04);
+  menuPlaySectorEl.textContent = "01";
+});
+
+exitCancelBtn.addEventListener("click", () => {
+  playTone(520, 0.06, "sine");
+  showScreen("menu");
+});
+
+exitConfirmBtn.addEventListener("click", () => {
+  playTone(180, 0.2, "sawtooth", 0.04);
+  standbyMsgEl.hidden = false;
+});
+
+hudMenuBtn.addEventListener("click", () => {
+  playTone(440, 0.06, "sine");
+  showScreen("menu");
 });
 
 undoBtn.addEventListener("click", () => {
   if (gameState.loopPoints.length > 0 && !gameState.loopClosed) {
     gameState.loopPoints.pop();
+    playTone(380, 0.05, "sine");
     updateHUD();
   }
 });
@@ -578,11 +869,13 @@ clearBtn.addEventListener("click", () => {
   gameState.loopClosed = false;
   gameState.measuredArea = 0;
   for (const h of gameState.hazards) h.tripped = false;
+  playTone(320, 0.07, "sine");
   updateHUD();
 });
 
 resetBtn.addEventListener("click", () => {
   setupSector(gameState.sector);
+  playTone(500, 0.08, "triangle");
   showToast(`SECTOR ${String(gameState.sector).padStart(2, "0")} RESET`);
 });
 
@@ -593,8 +886,9 @@ canvas.addEventListener("mouseleave", () => {
 });
 
 window.addEventListener("keydown", (event) => {
-  if (!gameState.running) return;
-  if (event.key.toLowerCase() === "z" && !gameState.loopClosed) {
+  if (gameState.activeScreen !== "game") return;
+  const key = event.key.toLowerCase();
+  if (key === "z" && !gameState.loopClosed) {
     gameState.loopPoints.pop();
     updateHUD();
   } else if (event.key === "Escape") {
@@ -603,12 +897,19 @@ window.addEventListener("keydown", (event) => {
     gameState.measuredArea = 0;
     for (const h of gameState.hazards) h.tripped = false;
     updateHUD();
+  } else if (key === "m") {
+    showScreen("menu");
   }
 });
 
-window.addEventListener("resize", resizeCanvas);
+window.addEventListener("resize", () => {
+  resizeBgCanvas();
+  if (gameState.activeScreen === "game") resizeCanvas();
+});
 
 // Boot
+resizeBgCanvas();
 resizeCanvas();
-setupSector(1);
-requestAnimationFrame(gameLoop);
+setupSector(unlockedSector);
+showScreen("menu");
+requestAnimationFrame(mainLoop);
