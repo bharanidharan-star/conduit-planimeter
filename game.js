@@ -864,11 +864,11 @@ function showVictoryScreen(bonus) {
   }
 }
 
-function showGameOverScreen() {
+function showGameOverScreen(reason = "Player health reached zero.") {
   playTone(130, 0.35, "sawtooth", 0.06);
   gameState.running = false;
   if (gameoverStatsEl) {
-    gameoverStatsEl.textContent = `Sector ${String(gameState.sector).padStart(2, "0")} failed  •  Captured: ${getCapturedPercentage()}%  •  Score: ${gameState.score}`;
+    gameoverStatsEl.textContent = `${reason}  •  Sector ${String(gameState.sector).padStart(2, "0")}  •  Captured: ${getCapturedPercentage()}%  •  Score: ${gameState.score}`;
   }
   if (gameoverOverlayEl) {
     gameoverOverlayEl.hidden = false;
@@ -1164,9 +1164,7 @@ function update(dt) {
         timerValueEl.textContent = `${Math.ceil(gameState.sectorTimer)}s`;
       }
       if (gameState.sectorTimer <= 0) {
-        playTone(150, 0.3, "sawtooth", 0.06);
-        showToast(`TIME EXPIRED — SECTOR 0${gameState.sector} RESETTING`);
-        setupSector(gameState.sector);
+        showGameOverScreen("TIME EXPIRED — OBJECTIVE FAILED");
         return;
       }
     }
