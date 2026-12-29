@@ -106,6 +106,7 @@ const defaultSettings = {
 
 let settings = { ...defaultSettings };
 let unlockedSector = 1;
+let completedSectors = new Set();
 
 try {
   const savedSettings = JSON.parse(localStorage.getItem("cp_settings") || "null");
@@ -113,6 +114,10 @@ try {
   const savedSector = parseInt(localStorage.getItem("cp_unlocked_sector") || "1", 10);
   if (!Number.isNaN(savedSector) && savedSector >= 1) {
     unlockedSector = Math.min(savedSector, TOTAL_SECTORS);
+  }
+  const savedCompleted = JSON.parse(localStorage.getItem("cp_completed_sectors") || "[]");
+  if (Array.isArray(savedCompleted)) {
+    completedSectors = new Set(savedCompleted);
   }
 } catch {
   // Ignore storage errors
@@ -263,9 +268,15 @@ function renderLevelGrid() {
   levelGridEl.innerHTML = "";
   for (let i = 1; i <= TOTAL_SECTORS; i++) {
     const unlocked = i <= unlockedSector;
-    const cores = Math.min(3 + Math.floor((i - 1) / 2), 6);
-    const hazards = Math.min(1 + Math.floor(i / 2), 4);
+    const completed = completedSectors.has(i);
+    const cores = i === 1 ? 2 : Math.min(3 + Math.floor((i - 1) / 2), 6);
+    const hazards = i === 1 ? 0 : Math.min(1 + Math.floor(i / 2), 4);
     const target = 80 + i * 40;
+    const statusLabel = completed
+      ? '<span class="text-emerald">✓ COMPLETED (REPLAY)</span>'
+      : unlocked
+        ? '<span class="accent-amber">● AVAILABLE</span>'
+        : "LOCKED • CLEAR PREVIOUS";
 
     const btn = document.createElement("button");
     btn.type = "button";
@@ -274,7 +285,8 @@ function renderLevelGrid() {
     btn.innerHTML = `
       <div class="level-num">SECTOR ${String(i).padStart(2, "0")}</div>
       <div class="level-meta">
-        ${unlocked ? `CORES: ${cores} &bull; HAZARDS: ${hazards}<br/>TARGET: ${target} m&sup2;` : "LOCKED<br/>CLEAR PREVIOUS"}
+        ${statusLabel}<br/>
+        ${unlocked ? `CORES: ${cores} &bull; HAZARDS: ${hazards}<br/>TARGET: ${target} m&sup2;` : ""}
       </div>
     `;
     btn.addEventListener("click", () => {
@@ -774,13 +786,15 @@ function closeAndMeasureLoop() {
 
 function showVictoryScreen(bonus) {
   playTone(760, 0.16, "triangle", 0.06);
+  completedSectors.add(gameState.sector);
   if (gameState.sector >= unlockedSector && unlockedSector < TOTAL_SECTORS) {
     unlockedSector = gameState.sector + 1;
-    try {
-      localStorage.setItem("cp_unlocked_sector", String(unlockedSector));
-    } catch {
-      // Ignore storage errors
-    }
+  }
+  try {
+    localStorage.setItem("cp_unlocked_sector", String(unlockedSector));
+    localStorage.setItem("cp_completed_sectors", JSON.stringify([...completedSectors]));
+  } catch {
+    // Ignore storage errors
   }
   gameState.running = false;
   updateHUD();
@@ -1449,9 +1463,11 @@ saveSettingsBtn.addEventListener("click", () => {
 
 resetProgressBtn.addEventListener("click", () => {
   unlockedSector = 1;
+  completedSectors.clear();
   gameState.score = 0;
   try {
     localStorage.removeItem("cp_unlocked_sector");
+    localStorage.removeItem("cp_completed_sectors");
   } catch {
     // Ignore storage errors
   }
