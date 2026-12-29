@@ -1204,6 +1204,42 @@ function drawParticles() {
   }
 }
 
+function drawSpotlightMask() {
+  if (gameState.sector !== 3) return;
+  const { width, height, offsetX, offsetY, cols, rows } = gameState.viewport;
+  const cx = offsetX + (cols * CONFIG.gridSize) / 2;
+  const cy = offsetY + (rows * CONFIG.gridSize) / 2;
+  const angle = gameState.pulseTime * 0.55;
+  const coneHalfAngle = 0.42;
+  const coneRadius = Math.max(width, height) * 0.65;
+
+  // Use offscreen mask via save + evenodd clip so outside cone is darkened
+  ctx.save();
+  ctx.fillStyle = "rgba(3, 8, 16, 0.72)";
+  ctx.beginPath();
+  // Outer rectangle
+  ctx.rect(0, 0, width, height);
+  // Rotating spotlight cone cutout
+  ctx.moveTo(cx, cy);
+  ctx.arc(cx, cy, coneRadius, angle - coneHalfAngle, angle + coneHalfAngle);
+  ctx.closePath();
+  // Soft personal visibility halo around player drone for safe navigation
+  ctx.moveTo(gameState.player.x + 88, gameState.player.y);
+  ctx.arc(gameState.player.x, gameState.player.y, 88, 0, Math.PI * 2);
+  ctx.fill("evenodd");
+
+  // Faint cyan spotlight edge beam
+  ctx.strokeStyle = "rgba(34, 211, 238, 0.35)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.cos(angle - coneHalfAngle) * coneRadius, cy + Math.sin(angle - coneHalfAngle) * coneRadius);
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.cos(angle + coneHalfAngle) * coneRadius, cy + Math.sin(angle + coneHalfAngle) * coneRadius);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function mainLoop(timestamp) {
   if (!gameState.lastFrameTime) gameState.lastFrameTime = timestamp;
   const dt = Math.min((timestamp - gameState.lastFrameTime) / 1000, 0.05);
@@ -1217,6 +1253,7 @@ function mainLoop(timestamp) {
     drawEntities();
     drawConduitLoop();
     drawPlayer();
+    drawSpotlightMask();
     drawParticles();
   }
 
