@@ -126,6 +126,7 @@ const gameState = {
   hazards: [],
   cellStates: [], // 2D array: 'uncaptured' | 'captured' | 'safe' | 'danger'
   particles: [],
+  sectorTimer: 0,
   pulseTime: 0,
   lastFrameTime: 0,
   toastTimer: null,
@@ -452,7 +453,7 @@ function setupSector(sectorNumber) {
     const pos = gridToScreen(cell.gx, cell.gy);
     const isMoving = sectorNumber >= 2;
     const horiz = i % 2 === 0;
-    const speed = isMoving ? 0.55 + (sectorNumber - 2) * 0.2 : 0; // grid cells per second
+    const speed = isMoving ? 0.55 + (sectorNumber - 2) * 0.35 : 0; // faster surges on Sector 04+
     gameState.hazards.push({
       gx: cell.gx,
       gy: cell.gy,
@@ -466,6 +467,7 @@ function setupSector(sectorNumber) {
   }
 
   gameState.targetArea = 80 + sectorNumber * 40;
+  gameState.sectorTimer = sectorNumber === 4 ? 65 : 0;
 
   // Reset player drone to top-left safe area of the grid
   gameState.player.x = gameState.viewport.offsetX + CONFIG.gridSize * 0.5;
@@ -489,9 +491,10 @@ function buildTerritoryGrid() {
     gameState.cellStates.push(row);
   }
 
-  // Mark top-left spawn area as safe territory
-  for (let r = 0; r < Math.min(2, rows); r++) {
-    for (let c = 0; c < Math.min(2, cols); c++) {
+  // Mark top-left spawn area as safe territory (limited on Sector 04+)
+  const safeSpan = gameState.sector >= 4 ? 1 : 2;
+  for (let r = 0; r < Math.min(safeSpan, rows); r++) {
+    for (let c = 0; c < Math.min(safeSpan, cols); c++) {
       gameState.cellStates[r][c] = "safe";
     }
   }
@@ -995,6 +998,15 @@ function updateHazards(dt) {
 function update(dt) {
   gameState.pulseTime += dt;
   if (gameState.running) {
+    if (gameState.sector === 4 && gameState.sectorTimer > 0) {
+      gameState.sectorTimer -= dt;
+      if (gameState.sectorTimer <= 0) {
+        playTone(150, 0.3, "sawtooth", 0.06);
+        showToast("TIME EXPIRED — SECTOR 04 RESETTING");
+        setupSector(4);
+        return;
+      }
+    }
     updateHazards(dt);
     updatePlayer(dt);
   }
@@ -1205,6 +1217,16 @@ function drawParticles() {
 }
 
 function drawSpotlightMask() {
+  if (gameState.sector === 4 && gameState.sectorTimer > 0) {
+    const { width } = gameState.viewport;
+    ctx.save();
+    ctx.font = "bold 14px Consolas, monospace";
+    ctx.textAlign = "right";
+    ctx.fillStyle = gameState.sectorTimer <= 15 ? "#ef4444" : "#f59e0b";
+    ctx.fillText(`SURGE TIMER: ${Math.ceil(gameState.sectorTimer)}s`, width - 18, 26);
+    ctx.restore();
+    return;
+  }
   if (gameState.sector !== 3) return;
   const { width, height, offsetX, offsetY, cols, rows } = gameState.viewport;
   const cx = offsetX + (cols * CONFIG.gridSize) / 2;
