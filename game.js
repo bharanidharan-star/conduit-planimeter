@@ -414,6 +414,10 @@ function setupSector(sectorNumber) {
   gameState.cores = [];
   gameState.hazards = [];
 
+  // Slightly denser grid for Sector 2+ to create a larger, more complex arena
+  CONFIG.gridSize = sectorNumber === 1 ? 52 : sectorNumber === 2 ? 44 : 40;
+  resizeCanvas();
+
   const maxC = Math.max(4, gameState.viewport.cols - 2);
   const maxR = Math.max(3, gameState.viewport.rows - 2);
   const used = new Set();
@@ -446,7 +450,19 @@ function setupSector(sectorNumber) {
   for (let i = 0; i < hazardCount; i++) {
     const cell = pickCell();
     const pos = gridToScreen(cell.gx, cell.gy);
-    gameState.hazards.push({ gx: cell.gx, gy: cell.gy, x: pos.x, y: pos.y, tripped: false, phase: Math.random() * Math.PI * 2 });
+    const isMoving = sectorNumber >= 2;
+    const horiz = i % 2 === 0;
+    const speed = isMoving ? 0.55 + (sectorNumber - 2) * 0.2 : 0; // grid cells per second
+    gameState.hazards.push({
+      gx: cell.gx,
+      gy: cell.gy,
+      x: pos.x,
+      y: pos.y,
+      tripped: false,
+      phase: Math.random() * Math.PI * 2,
+      vgx: isMoving && horiz ? speed : 0,
+      vgy: isMoving && !horiz ? speed : 0,
+    });
   }
 
   gameState.targetArea = 80 + sectorNumber * 40;
@@ -942,9 +958,46 @@ function drawPlayer() {
   ctx.restore();
 }
 
+function updateHazards(dt) {
+  const { cols, rows } = gameState.viewport;
+  if (cols <= 2 || rows <= 2) return;
+
+  for (const h of gameState.hazards) {
+    if (h.vgx === 0 && h.vgy === 0) continue;
+
+    // Clear old danger cell unless it's captured
+    const oldC = Math.floor(h.gx);
+    const oldR = Math.floor(h.gy);
+    if (gameState.cellStates[oldR] && gameState.cellStates[oldR][oldC] === "danger") {
+      gameState.cellStates[oldR][oldC] = "uncaptured";
+    }
+
+    h.gx += h.vgx * dt;
+    h.gy += h.vgy * dt;
+
+    if (h.gx < 1.5) { h.gx = 1.5; h.vgx = Math.abs(h.vgx); }
+    if (h.gx > cols - 1.5) { h.gx = cols - 1.5; h.vgx = -Math.abs(h.vgx); }
+    if (h.gy < 1.5) { h.gy = 1.5; h.vgy = Math.abs(h.vgy); }
+    if (h.gy > rows - 1.5) { h.gy = rows - 1.5; h.vgy = -Math.abs(h.vgy); }
+
+    const pos = gridToScreen(h.gx, h.gy);
+    h.x = pos.x;
+    h.y = pos.y;
+
+    const newC = Math.floor(h.gx);
+    const newR = Math.floor(h.gy);
+    if (gameState.cellStates[newR] && gameState.cellStates[newR][newC] !== undefined) {
+      gameState.cellStates[newR][newC] = "danger";
+    }
+  }
+}
+
 function update(dt) {
   gameState.pulseTime += dt;
-  if (gameState.running) updatePlayer(dt);
+  if (gameState.running) {
+    updateHazards(dt);
+    updatePlayer(dt);
+  }
   for (let i = gameState.particles.length - 1; i >= 0; i--) {
     const p = gameState.particles[i];
     p.x += p.vx * dt;
