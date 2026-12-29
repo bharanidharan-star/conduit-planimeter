@@ -495,6 +495,20 @@ function setupSector(sectorNumber) {
 
   // Slightly denser grid for Sector 2+ to create a larger, more complex arena
   CONFIG.gridSize = sectorNumber === 1 ? 52 : sectorNumber === 2 ? 44 : 40;
+
+  // Unique environment palette per sector
+  const palettes = {
+    1: { bg: "#07101d", major: "rgba(34, 211, 238, 0.2)", minor: "rgba(34, 211, 238, 0.08)" },
+    2: { bg: "#061418", major: "rgba(20, 184, 166, 0.22)", minor: "rgba(20, 184, 166, 0.09)" },
+    3: { bg: "#090d1f", major: "rgba(129, 140, 248, 0.22)", minor: "rgba(129, 140, 248, 0.08)" },
+    4: { bg: "#121010", major: "rgba(245, 158, 11, 0.22)", minor: "rgba(245, 158, 11, 0.08)" },
+    5: { bg: "#0a0914", major: "rgba(56, 189, 248, 0.26)", minor: "rgba(239, 68, 68, 0.09)" },
+  };
+  const pal = palettes[sectorNumber] || palettes[1];
+  CONFIG.colors.bg = pal.bg;
+  CONFIG.colors.gridMajor = pal.major;
+  CONFIG.colors.gridMinor = pal.minor;
+
   resizeCanvas();
 
   const maxC = Math.max(4, gameState.viewport.cols - 2);
