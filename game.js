@@ -49,6 +49,7 @@ const areaValueEl = document.getElementById("area-value");
 const targetValueEl = document.getElementById("target-value");
 const coresValueEl = document.getElementById("cores-value");
 const capturedPctValueEl = document.getElementById("captured-pct-value");
+const healthValueEl = document.getElementById("health-value");
 const statusToastEl = document.getElementById("status-toast");
 const tutorialBannerEl = document.getElementById("tutorial-banner");
 const victoryOverlayEl = document.getElementById("victory-overlay");
@@ -144,7 +145,9 @@ const gameState = {
     bobPhase: 0,
     hitCooldown: 0,
     trailTimer: 0,
+    health: 100,
   },
+  damageFlash: 0,
   keys: new Set(),
 };
 
@@ -475,6 +478,8 @@ function setupSector(sectorNumber) {
   gameState.player.vx = 0;
   gameState.player.vy = 0;
   gameState.player.hitCooldown = 0;
+  gameState.player.health = 100;
+  gameState.damageFlash = 0;
 
   buildTerritoryGrid();
   updateHUD();
@@ -631,6 +636,9 @@ function updateHUD() {
   coresValueEl.textContent = `${capturedCount} / ${gameState.cores.length}`;
   if (capturedPctValueEl) {
     capturedPctValueEl.textContent = `${getCapturedPercentage()}%`;
+  }
+  if (healthValueEl) {
+    healthValueEl.textContent = `${Math.max(0, gameState.player.health)}%`;
   }
 }
 
@@ -889,10 +897,19 @@ function updatePlayer(dt) {
       p.vy = ny * 160;
       if (p.hitCooldown <= 0) {
         p.hitCooldown = 0.7;
+        const dmg = 15 + gameState.sector * 5;
+        p.health = Math.max(0, p.health - dmg);
+        gameState.damageFlash = 0.45;
         hazard.tripped = true;
         playTone(170, 0.18, "sawtooth", 0.05);
-        spawnBurst(hazard.x, hazard.y, CONFIG.colors.hazard, 12);
-        showToast("ARC HAZARD COLLISION!");
+        spawnBurst(hazard.x, hazard.y, CONFIG.colors.hazard, 14);
+        updateHUD();
+        if (p.health <= 0) {
+          showToast("CRITICAL SURGE! REBOOTING SECTOR...");
+          setTimeout(() => setupSector(gameState.sector), 900);
+        } else {
+          showToast(`VOLTAGE SURGE HIT (-${dmg}% HP)`);
+        }
       }
     }
   }
@@ -1005,6 +1022,7 @@ function updateHazards(dt) {
 
 function update(dt) {
   gameState.pulseTime += dt;
+  if (gameState.damageFlash > 0) gameState.damageFlash = Math.max(0, gameState.damageFlash - dt * 1.4);
   if (gameState.running) {
     if ((gameState.sector === 4 || gameState.sector === 5) && gameState.sectorTimer > 0) {
       gameState.sectorTimer -= dt;
@@ -1136,6 +1154,22 @@ function drawEntities() {
     ctx.stroke();
     ctx.fillStyle = hazard.tripped ? "#fca5a5" : "rgba(239, 68, 68, 0.35)";
     ctx.fill();
+
+    // Animated electrical surge arcs radiating from moving hazards
+    if (gameState.sector >= 2) {
+      ctx.strokeStyle = "rgba(252, 165, 165, 0.7)";
+      ctx.lineWidth = 1.2;
+      for (let a = 0; a < 2; a++) {
+        const ang = gameState.pulseTime * 9 + hazard.phase + a * Math.PI;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ang) * (s * 0.7), Math.sin(ang) * (s * 0.7));
+        ctx.lineTo(
+          Math.cos(ang + 0.35) * (s + 5),
+          Math.sin(ang + 0.35) * (s + 5)
+        );
+        ctx.stroke();
+      }
+    }
     ctx.restore();
   }
 }
@@ -1262,6 +1296,12 @@ function drawSpotlightMask() {
     ctx.textAlign = "right";
     ctx.fillStyle = gameState.sectorTimer <= 15 ? "#ef4444" : "#f59e0b";
     ctx.fillText(`SURGE TIMER: ${Math.ceil(gameState.sectorTimer)}s`, width - 18, 26);
+    ctx.restore();
+  }
+  if (gameState.damageFlash > 0) {
+    ctx.save();
+    ctx.fillStyle = `rgba(239, 68, 68, ${gameState.damageFlash * 0.45})`;
+    ctx.fillRect(0, 0, gameState.viewport.width, gameState.viewport.height);
     ctx.restore();
   }
 }
