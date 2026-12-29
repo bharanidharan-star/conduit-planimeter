@@ -50,6 +50,10 @@ const targetValueEl = document.getElementById("target-value");
 const coresValueEl = document.getElementById("cores-value");
 const capturedPctValueEl = document.getElementById("captured-pct-value");
 const healthValueEl = document.getElementById("health-value");
+const healthBarEl = document.getElementById("health-bar");
+const captureBarEl = document.getElementById("capture-bar");
+const timerValueEl = document.getElementById("timer-value");
+const dangerBadgeEl = document.getElementById("danger-badge");
 const statusToastEl = document.getElementById("status-toast");
 const tutorialBannerEl = document.getElementById("tutorial-banner");
 const victoryOverlayEl = document.getElementById("victory-overlay");
@@ -634,11 +638,25 @@ function updateHUD() {
   areaValueEl.textContent = `${Math.round(gameState.measuredArea)} m²`;
   targetValueEl.textContent = `${gameState.targetArea} m²`;
   coresValueEl.textContent = `${capturedCount} / ${gameState.cores.length}`;
+  const pct = getCapturedPercentage();
   if (capturedPctValueEl) {
-    capturedPctValueEl.textContent = `${getCapturedPercentage()}%`;
+    capturedPctValueEl.textContent = `${pct}%`;
   }
+  if (captureBarEl) {
+    captureBarEl.style.width = `${Math.min(100, pct)}%`;
+  }
+  const hp = Math.max(0, gameState.player.health);
   if (healthValueEl) {
-    healthValueEl.textContent = `${Math.max(0, gameState.player.health)}%`;
+    healthValueEl.textContent = `${hp}%`;
+  }
+  if (healthBarEl) {
+    healthBarEl.style.width = `${hp}%`;
+  }
+  if (timerValueEl) {
+    timerValueEl.textContent = gameState.sectorTimer > 0 ? `${Math.ceil(gameState.sectorTimer)}s` : "∞";
+  }
+  if (dangerBadgeEl) {
+    dangerBadgeEl.hidden = gameState.sector < 2;
   }
 }
 
@@ -1026,6 +1044,9 @@ function update(dt) {
   if (gameState.running) {
     if ((gameState.sector === 4 || gameState.sector === 5) && gameState.sectorTimer > 0) {
       gameState.sectorTimer -= dt;
+      if (timerValueEl) {
+        timerValueEl.textContent = `${Math.ceil(gameState.sectorTimer)}s`;
+      }
       if (gameState.sectorTimer <= 0) {
         playTone(150, 0.3, "sawtooth", 0.06);
         showToast(`TIME EXPIRED — SECTOR 0${gameState.sector} RESETTING`);
