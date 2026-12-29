@@ -58,7 +58,7 @@ const resetBtn = document.getElementById("reset-btn");
 // Configuration, Persistent Settings & Game Variables
 // ============================================================================
 
-const TOTAL_SECTORS = 6;
+const TOTAL_SECTORS = 5;
 
 const CONFIG = {
   gridSize: 48,
@@ -121,6 +121,21 @@ const gameState = {
   lastFrameTime: 0,
   toastTimer: null,
   viewport: { width: 960, height: 580, offsetX: 0, offsetY: 0, cols: 0, rows: 0 },
+  player: {
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    radius: 14,
+    angle: 0,
+    speed: 280,
+    accel: 1600,
+    friction: 10,
+    bobPhase: 0,
+    hitCooldown: 0,
+    trailTimer: 0,
+  },
+  keys: new Set(),
 };
 
 // Ambient background animation nodes
@@ -423,6 +438,14 @@ function setupSector(sectorNumber) {
   }
 
   gameState.targetArea = 80 + sectorNumber * 40;
+
+  // Reset player drone to top-left safe area of the grid
+  gameState.player.x = gameState.viewport.offsetX + CONFIG.gridSize * 0.5;
+  gameState.player.y = gameState.viewport.offsetY + CONFIG.gridSize * 0.5;
+  gameState.player.vx = 0;
+  gameState.player.vy = 0;
+  gameState.player.hitCooldown = 0;
+
   updateHUD();
 }
 
@@ -600,8 +623,202 @@ function handleMouseMove(event) {
 // Game Update & Render
 // ============================================================================
 
+function placeJunctionAt(node) {
+  if (!gameState.running) return;
+
+  if (gameState.loopClosed) {
+    gameState.loopPoints = [];
+    gameState.loopClosed = false;
+    gameState.measuredArea = 0;
+    for (const h of gameState.hazards) h.tripped = false;
+  }
+
+  if (gameState.loopPoints.length >= 3) {
+    const first = gameState.loopPoints[0];
+    if (Math.hypot(node.x - first.x, node.y - first.y) <= CONFIG.closeLoopRadius) {
+      closeAndMeasureLoop();
+      return;
+    }
+  }
+
+  const last = gameState.loopPoints[gameState.loopPoints.length - 1];
+  if (last && last.gx === node.gx && last.gy === node.gy) return;
+
+  gameState.loopPoints.push(node);
+  playTone(460 + gameState.loopPoints.length * 22, 0.05, "sine", 0.03);
+  spawnBurst(node.x, node.y, CONFIG.colors.conduit, 6);
+  updateHUD();
+}
+
+function updatePlayer(dt) {
+  const p = gameState.player;
+  const { offsetX, offsetY, cols, rows } = gameState.viewport;
+  if (cols <= 0 || rows <= 0) return;
+
+  let ax = 0;
+  let ay = 0;
+  if (gameState.keys.has("w") || gameState.keys.has("arrowup")) ay -= 1;
+  if (gameState.keys.has("s") || gameState.keys.has("arrowdown")) ay += 1;
+  if (gameState.keys.has("a") || gameState.keys.has("arrowleft")) ax -= 1;
+  if (gameState.keys.has("d") || gameState.keys.has("arrowright")) ax += 1;
+
+  if (ax !== 0 || ay !== 0) {
+    const len = Math.hypot(ax, ay);
+    ax /= len;
+    ay /= len;
+    p.vx += ax * p.accel * dt;
+    p.vy += ay * p.accel * dt;
+  } else {
+    const damping = Math.exp(-p.friction * dt);
+    p.vx *= damping;
+    p.vy *= damping;
+  }
+
+  const speed = Math.hypot(p.vx, p.vy);
+  if (speed > p.speed) {
+    p.vx = (p.vx / speed) * p.speed;
+    p.vy = (p.vy / speed) * p.speed;
+  }
+
+  p.x += p.vx * dt;
+  p.y += p.vy * dt;
+
+  // Movement boundaries inside substation grid
+  const minX = offsetX + p.radius;
+  const maxX = offsetX + cols * CONFIG.gridSize - p.radius;
+  const minY = offsetY + p.radius;
+  const maxY = offsetY + rows * CONFIG.gridSize - p.radius;
+  if (p.x < minX) { p.x = minX; p.vx = 0; }
+  if (p.x > maxX) { p.x = maxX; p.vx = 0; }
+  if (p.y < minY) { p.y = minY; p.vy = 0; }
+  if (p.y > maxY) { p.y = maxY; p.vy = 0; }
+
+  // Aim drone toward movement direction or mouse cursor
+  if (speed > 18) {
+    p.angle = Math.atan2(p.vy, p.vx);
+  } else if (gameState.mouse.inside) {
+    p.angle = Math.atan2(gameState.mouse.y - p.y, gameState.mouse.x - p.x);
+  }
+
+  // Subtle animation bobbing & thruster particles
+  p.bobPhase += dt * (4 + speed * 0.02);
+  if (p.hitCooldown > 0) p.hitCooldown -= dt;
+
+  if (speed > 35 && settings.particles) {
+    p.trailTimer -= dt;
+    if (p.trailTimer <= 0) {
+      p.trailTimer = 0.045;
+      gameState.particles.push({
+        x: p.x - Math.cos(p.angle) * (p.radius - 2),
+        y: p.y - Math.sin(p.angle) * (p.radius - 2),
+        vx: -p.vx * 0.25 + (Math.random() - 0.5) * 18,
+        vy: -p.vy * 0.25 + (Math.random() - 0.5) * 18,
+        life: 0.65,
+        decay: 2.2,
+        size: 2.2,
+        color: CONFIG.colors.conduit,
+      });
+    }
+  }
+
+  // Accurate collision detection with arc-fault hazards
+  for (const hazard of gameState.hazards) {
+    const dx = p.x - hazard.x;
+    const dy = p.y - hazard.y;
+    const dist = Math.hypot(dx, dy);
+    const minDist = p.radius + 11;
+    if (dist < minDist) {
+      const nx = dist > 0.001 ? dx / dist : 1;
+      const ny = dist > 0.001 ? dy / dist : 0;
+      p.x = hazard.x + nx * minDist;
+      p.y = hazard.y + ny * minDist;
+      p.vx = nx * 160;
+      p.vy = ny * 160;
+      if (p.hitCooldown <= 0) {
+        p.hitCooldown = 0.7;
+        hazard.tripped = true;
+        playTone(170, 0.18, "sawtooth", 0.05);
+        spawnBurst(hazard.x, hazard.y, CONFIG.colors.hazard, 12);
+        showToast("ARC HAZARD COLLISION!");
+      }
+    }
+  }
+
+  // Accurate collision detection with capacitor cores (direct energize pulse)
+  for (const core of gameState.cores) {
+    if (!core.captured) {
+      const dist = Math.hypot(p.x - core.x, p.y - core.y);
+      if (dist < p.radius + 11) {
+        core.captured = true;
+        gameState.score += 50;
+        playTone(720, 0.12, "triangle", 0.05);
+        spawnBurst(core.x, core.y, CONFIG.colors.core, 14);
+        updateHUD();
+        if (gameState.cores.every((c) => c.captured)) {
+          const bonus = 100 + gameState.sector * 50;
+          gameState.score += bonus;
+          if (gameState.sector >= unlockedSector && unlockedSector < TOTAL_SECTORS) {
+            unlockedSector = gameState.sector + 1;
+            try {
+              localStorage.setItem("cp_unlocked_sector", String(unlockedSector));
+            } catch {
+              // Ignore storage errors
+            }
+          }
+          const nextSector = gameState.sector < TOTAL_SECTORS ? gameState.sector + 1 : 1;
+          showToast(`SECTOR ${String(gameState.sector).padStart(2, "0")} CLEARED (+${bonus})`);
+          setTimeout(() => setupSector(nextSector), 1200);
+        } else {
+          showToast("CAPACITOR CORE ENERGIZED (+50)");
+        }
+      }
+    }
+  }
+}
+
+function drawPlayer() {
+  const p = gameState.player;
+  const bob = Math.sin(p.bobPhase) * 1.5;
+
+  ctx.save();
+  ctx.translate(p.x, p.y + bob);
+  ctx.rotate(p.angle);
+
+  if (settings.glow) {
+    ctx.shadowColor = p.hitCooldown > 0 ? CONFIG.colors.hazardGlow : CONFIG.colors.conduitGlow;
+    ctx.shadowBlur = 18;
+  }
+
+  // Outer rotating energy ring
+  ctx.strokeStyle = p.hitCooldown > 0 ? CONFIG.colors.hazard : CONFIG.colors.conduit;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Futuristic drone chassis
+  ctx.fillStyle = "#0b1a2e";
+  ctx.beginPath();
+  ctx.moveTo(p.radius + 3, 0);
+  ctx.lineTo(-p.radius * 0.7, -p.radius * 0.65);
+  ctx.lineTo(-p.radius * 0.35, 0);
+  ctx.lineTo(-p.radius * 0.7, p.radius * 0.65);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Core emitter
+  ctx.fillStyle = p.hitCooldown > 0 ? "#fca5a5" : "#67e8f9";
+  ctx.beginPath();
+  ctx.arc(2, 0, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
 function update(dt) {
   gameState.pulseTime += dt;
+  if (gameState.running) updatePlayer(dt);
   for (let i = gameState.particles.length - 1; i >= 0; i--) {
     const p = gameState.particles[i];
     p.x += p.vx * dt;
@@ -779,6 +996,7 @@ function mainLoop(timestamp) {
     drawGrid();
     drawEntities();
     drawConduitLoop();
+    drawPlayer();
     drawParticles();
   }
 
@@ -886,11 +1104,19 @@ canvas.addEventListener("mouseleave", () => {
 });
 
 window.addEventListener("keydown", (event) => {
-  if (gameState.activeScreen !== "game") return;
   const key = event.key.toLowerCase();
+  if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
+    event.preventDefault();
+  }
+  gameState.keys.add(key);
+
+  if (gameState.activeScreen !== "game") return;
   if (key === "z" && !gameState.loopClosed) {
     gameState.loopPoints.pop();
     updateHUD();
+  } else if (key === " " || key === "enter") {
+    const node = screenToNearestGrid(gameState.player.x, gameState.player.y);
+    placeJunctionAt(node);
   } else if (event.key === "Escape") {
     gameState.loopPoints = [];
     gameState.loopClosed = false;
@@ -900,6 +1126,14 @@ window.addEventListener("keydown", (event) => {
   } else if (key === "m") {
     showScreen("menu");
   }
+});
+
+window.addEventListener("keyup", (event) => {
+  gameState.keys.delete(event.key.toLowerCase());
+});
+
+window.addEventListener("blur", () => {
+  gameState.keys.clear();
 });
 
 window.addEventListener("resize", () => {
