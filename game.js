@@ -467,7 +467,7 @@ function setupSector(sectorNumber) {
   }
 
   gameState.targetArea = 80 + sectorNumber * 40;
-  gameState.sectorTimer = sectorNumber === 4 ? 65 : 0;
+  gameState.sectorTimer = sectorNumber === 4 ? 65 : sectorNumber === 5 ? 75 : 0;
 
   // Reset player drone to top-left safe area of the grid
   gameState.player.x = gameState.viewport.offsetX + CONFIG.gridSize * 0.5;
@@ -712,7 +712,15 @@ function showVictoryScreen(bonus) {
   updateHUD();
 
   if (victoryTitleEl) {
-    victoryTitleEl.textContent = `SECTOR ${String(gameState.sector).padStart(2, "0")} CLEARED`;
+    victoryTitleEl.textContent = gameState.sector === TOTAL_SECTORS
+      ? "GRID MASTER — ALL 5 SECTORS CLEARED!"
+      : `SECTOR ${String(gameState.sector).padStart(2, "0")} CLEARED`;
+  }
+  if (gameState.sector === TOTAL_SECTORS) {
+    const { width, height } = gameState.viewport;
+    spawnBurst(width * 0.25, height * 0.35, CONFIG.colors.core, 24);
+    spawnBurst(width * 0.5, height * 0.28, CONFIG.colors.conduit, 28);
+    spawnBurst(width * 0.75, height * 0.35, CONFIG.colors.amber, 24);
   }
   if (victoryStatsEl) {
     victoryStatsEl.textContent = `Captured: ${getCapturedPercentage()}%  •  Area: ${Math.round(gameState.measuredArea)} m²  •  Bonus: +${bonus}  •  Total Score: ${gameState.score}`;
@@ -998,12 +1006,12 @@ function updateHazards(dt) {
 function update(dt) {
   gameState.pulseTime += dt;
   if (gameState.running) {
-    if (gameState.sector === 4 && gameState.sectorTimer > 0) {
+    if ((gameState.sector === 4 || gameState.sector === 5) && gameState.sectorTimer > 0) {
       gameState.sectorTimer -= dt;
       if (gameState.sectorTimer <= 0) {
         playTone(150, 0.3, "sawtooth", 0.06);
-        showToast("TIME EXPIRED — SECTOR 04 RESETTING");
-        setupSector(4);
+        showToast(`TIME EXPIRED — SECTOR 0${gameState.sector} RESETTING`);
+        setupSector(gameState.sector);
         return;
       }
     }
@@ -1217,7 +1225,37 @@ function drawParticles() {
 }
 
 function drawSpotlightMask() {
-  if (gameState.sector === 4 && gameState.sectorTimer > 0) {
+  if (gameState.sector === 3 || gameState.sector === 5) {
+    const { width, height, offsetX, offsetY, cols, rows } = gameState.viewport;
+    const cx = offsetX + (cols * CONFIG.gridSize) / 2;
+    const cy = offsetY + (rows * CONFIG.gridSize) / 2;
+    const angle = gameState.pulseTime * (gameState.sector === 5 ? 0.85 : 0.55);
+    const coneHalfAngle = gameState.sector === 5 ? 0.38 : 0.42;
+    const coneRadius = Math.max(width, height) * 0.65;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(3, 8, 16, 0.72)";
+    ctx.beginPath();
+    ctx.rect(0, 0, width, height);
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, coneRadius, angle - coneHalfAngle, angle + coneHalfAngle);
+    ctx.closePath();
+    ctx.moveTo(gameState.player.x + 88, gameState.player.y);
+    ctx.arc(gameState.player.x, gameState.player.y, 88, 0, Math.PI * 2);
+    ctx.fill("evenodd");
+
+    ctx.strokeStyle = "rgba(34, 211, 238, 0.35)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(angle - coneHalfAngle) * coneRadius, cy + Math.sin(angle - coneHalfAngle) * coneRadius);
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(angle + coneHalfAngle) * coneRadius, cy + Math.sin(angle + coneHalfAngle) * coneRadius);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if ((gameState.sector === 4 || gameState.sector === 5) && gameState.sectorTimer > 0) {
     const { width } = gameState.viewport;
     ctx.save();
     ctx.font = "bold 14px Consolas, monospace";
@@ -1225,41 +1263,7 @@ function drawSpotlightMask() {
     ctx.fillStyle = gameState.sectorTimer <= 15 ? "#ef4444" : "#f59e0b";
     ctx.fillText(`SURGE TIMER: ${Math.ceil(gameState.sectorTimer)}s`, width - 18, 26);
     ctx.restore();
-    return;
   }
-  if (gameState.sector !== 3) return;
-  const { width, height, offsetX, offsetY, cols, rows } = gameState.viewport;
-  const cx = offsetX + (cols * CONFIG.gridSize) / 2;
-  const cy = offsetY + (rows * CONFIG.gridSize) / 2;
-  const angle = gameState.pulseTime * 0.55;
-  const coneHalfAngle = 0.42;
-  const coneRadius = Math.max(width, height) * 0.65;
-
-  // Use offscreen mask via save + evenodd clip so outside cone is darkened
-  ctx.save();
-  ctx.fillStyle = "rgba(3, 8, 16, 0.72)";
-  ctx.beginPath();
-  // Outer rectangle
-  ctx.rect(0, 0, width, height);
-  // Rotating spotlight cone cutout
-  ctx.moveTo(cx, cy);
-  ctx.arc(cx, cy, coneRadius, angle - coneHalfAngle, angle + coneHalfAngle);
-  ctx.closePath();
-  // Soft personal visibility halo around player drone for safe navigation
-  ctx.moveTo(gameState.player.x + 88, gameState.player.y);
-  ctx.arc(gameState.player.x, gameState.player.y, 88, 0, Math.PI * 2);
-  ctx.fill("evenodd");
-
-  // Faint cyan spotlight edge beam
-  ctx.strokeStyle = "rgba(34, 211, 238, 0.35)";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.lineTo(cx + Math.cos(angle - coneHalfAngle) * coneRadius, cy + Math.sin(angle - coneHalfAngle) * coneRadius);
-  ctx.moveTo(cx, cy);
-  ctx.lineTo(cx + Math.cos(angle + coneHalfAngle) * coneRadius, cy + Math.sin(angle + coneHalfAngle) * coneRadius);
-  ctx.stroke();
-  ctx.restore();
 }
 
 function mainLoop(timestamp) {
