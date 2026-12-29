@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Conduit Planimeter</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="hud-header">
+      <div class="brand">
+        <span class="status-dot" aria-hidden="true"></span>
+        <div>
+          <h1>CONDUIT PLANIMETER</h1>
+          <p class="subtitle">SUBSTATION SECTOR <span id="sector-label">01</span> &bull; GRID MEASUREMENT PROTOCOL</p>
+        </div>
+      </div>
+
+      <div class="hud-stats">
+        <div class="stat-card">
+          <span class="stat-label">SCORE</span>
+          <span class="stat-value" id="score-value">0</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">AREA</span>
+          <span class="stat-value" id="area-value">0 m²</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">TARGET</span>
+          <span class="stat-value accent-amber" id="target-value">120 m²</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">CORES</span>
+          <span class="stat-value accent-emerald" id="cores-value">0 / 3</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="canvas-stage">
+      <canvas id="game-canvas" width="960" height="580" aria-label="Conduit Planimeter Game Canvas"></canvas>
+
+      <div class="overlay" id="start-overlay">
+        <div class="overlay-card">
+          <h2>SUBSTATION ONLINE</h2>
+          <p>
+            Click grid junctions to route a high-voltage conduit loop around
+            <span class="text-emerald">capacitor cores</span> while avoiding
+            <span class="text-crimson">arc hazards</span>.
+            Click the starting junction to close the loop and measure its area.
+          </p>
+          <button id="start-btn" class="btn btn-primary" type="button">INITIALIZE GRID</button>
+        </div>
+      </div>
+
+      <div class="toast" id="status-toast" role="status" aria-live="polite"></div>
+    </main>
+
+    <footer class="hud-footer">
+      <div class="controls-group">
+        <button id="undo-btn" class="btn btn-secondary" type="button">UNDO NODE</button>
+        <button id="clear-btn" class="btn btn-secondary" type="button">CLEAR LOOP</button>
+        <button id="reset-btn" class="btn btn-secondary" type="button">RESET SECTOR</button>
+      </div>
+      <div class="hint-text">
+        <span>CLICK: Place Junction</span>
+        <span>CLOSE: Click Start Node</span>
+        <span>Z: Undo</span>
+        <span>ESC: Clear</span>
+      </div>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
