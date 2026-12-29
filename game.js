@@ -48,6 +48,7 @@ const scoreValueEl = document.getElementById("score-value");
 const areaValueEl = document.getElementById("area-value");
 const targetValueEl = document.getElementById("target-value");
 const coresValueEl = document.getElementById("cores-value");
+const capturedPctValueEl = document.getElementById("captured-pct-value");
 const statusToastEl = document.getElementById("status-toast");
 const hudMenuBtn = document.getElementById("hud-menu-btn");
 const undoBtn = document.getElementById("undo-btn");
@@ -516,6 +517,52 @@ function isPointInPolygon(px, py, points) {
   return inside;
 }
 
+function segmentsIntersect(a, b, c, d) {
+  const ccw = (p1, p2, p3) => (p3.gy - p1.gy) * (p2.gx - p1.gx) > (p2.gy - p1.gy) * (p3.gx - p1.gx);
+  return ccw(a, c, d) !== ccw(b, c, d) && ccw(a, b, c) !== ccw(a, b, d);
+}
+
+function validateBoundary(points) {
+  if (points.length < 3) {
+    return { valid: false, reason: "INVALID BOUNDARY: NEED AT LEAST 3 JUNCTIONS" };
+  }
+
+  const area = computePolygonArea(points);
+  if (area <= 0) {
+    return { valid: false, reason: "INVALID BOUNDARY: ZERO ENCLOSED AREA" };
+  }
+
+  // Check for self-intersecting conduit segments
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    for (let j = i + 2; j < points.length; j++) {
+      if (i === 0 && j === points.length - 1) continue;
+      const c = points[j];
+      const d = points[(j + 1) % points.length];
+      if (segmentsIntersect(a, b, c, d)) {
+        return { valid: false, reason: "INVALID BOUNDARY: CONDUIT SELF-INTERSECTS" };
+      }
+    }
+  }
+
+  return { valid: true, area };
+}
+
+function getCapturedPercentage() {
+  const { cols, rows } = gameState.viewport;
+  const total = Math.max(1, cols * rows);
+  let captured = 0;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (gameState.cellStates[r] && gameState.cellStates[r][c] === "captured") {
+        captured++;
+      }
+    }
+  }
+  return Math.round((captured / total) * 100);
+}
+
 // ============================================================================
 // Particles & Feedback
 // ============================================================================
@@ -553,6 +600,9 @@ function updateHUD() {
   areaValueEl.textContent = `${Math.round(gameState.measuredArea)} m²`;
   targetValueEl.textContent = `${gameState.targetArea} m²`;
   coresValueEl.textContent = `${capturedCount} / ${gameState.cores.length}`;
+  if (capturedPctValueEl) {
+    capturedPctValueEl.textContent = `${getCapturedPercentage()}%`;
+  }
 }
 
 // ============================================================================
@@ -560,13 +610,15 @@ function updateHUD() {
 // ============================================================================
 
 function closeAndMeasureLoop() {
-  if (gameState.loopPoints.length < 3) {
-    showToast("NEED AT LEAST 3 JUNCTIONS TO CLOSE LOOP");
+  const check = validateBoundary(gameState.loopPoints);
+  if (!check.valid) {
+    playTone(180, 0.18, "sawtooth", 0.04);
+    showToast(check.reason);
     return;
   }
 
   gameState.loopClosed = true;
-  gameState.measuredArea = computePolygonArea(gameState.loopPoints);
+  gameState.measuredArea = check.area;
 
   let hazardHit = false;
   for (const hazard of gameState.hazards) {
@@ -579,7 +631,7 @@ function closeAndMeasureLoop() {
 
   if (hazardHit) {
     playTone(180, 0.25, "sawtooth", 0.05);
-    showToast("ARC FAULT DETECTED! AVOID RED PYLONS");
+    showToast("BOUNDARY REJECTED: ARC FAULT ENCLOSED!");
     updateHUD();
     return;
   }
@@ -1008,11 +1060,19 @@ function drawConduitLoop() {
     ctx.strokeStyle = gameState.loopClosed
       ? gameState.hazards.some((h) => h.tripped) ? CONFIG.colors.hazard : CONFIG.colors.loopStroke
       : CONFIG.colors.conduit;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 4;
     if (settings.glow) {
-      ctx.shadowColor = CONFIG.colors.conduitGlow;
-      ctx.shadowBlur = 12;
+      ctx.shadowColor = gameState.loopClosed ? CONFIG.colors.coreGlow : CONFIG.colors.conduitGlow;
+      ctx.shadowBlur = 16;
     }
+    ctx.stroke();
+
+    // Animated inner plasma flow line
+    ctx.setLineDash([10, 8]);
+    ctx.lineDashOffset = -gameState.pulseTime * 48;
+    ctx.strokeStyle = gameState.loopClosed ? "#a7f3d0" : "#cffafe";
+    ctx.lineWidth = 1.6;
+    ctx.shadowBlur = 0;
     ctx.stroke();
     ctx.restore();
   }
