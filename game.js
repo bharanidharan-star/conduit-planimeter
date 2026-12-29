@@ -107,6 +107,8 @@ const defaultSettings = {
 let settings = { ...defaultSettings };
 let unlockedSector = 1;
 let completedSectors = new Set();
+let bestScores = {};
+let bestStars = {};
 
 try {
   const savedSettings = JSON.parse(localStorage.getItem("cp_settings") || "null");
@@ -119,6 +121,8 @@ try {
   if (Array.isArray(savedCompleted)) {
     completedSectors = new Set(savedCompleted);
   }
+  bestScores = JSON.parse(localStorage.getItem("cp_best_scores") || "{}") || {};
+  bestStars = JSON.parse(localStorage.getItem("cp_best_stars") || "{}") || {};
 } catch {
   // Ignore storage errors
 }
@@ -139,6 +143,7 @@ const gameState = {
   cellStates: [], // 2D array: 'uncaptured' | 'captured' | 'safe' | 'danger'
   particles: [],
   sectorTimer: 0,
+  sectorHits: 0,
   pulseTime: 0,
   lastFrameTime: 0,
   toastTimer: null,
@@ -272,8 +277,10 @@ function renderLevelGrid() {
     const cores = i === 1 ? 2 : Math.min(3 + Math.floor((i - 1) / 2), 6);
     const hazards = i === 1 ? 0 : Math.min(1 + Math.floor(i / 2), 4);
     const target = 80 + i * 40;
+    const stars = bestStars[i] || 0;
+    const starText = stars > 0 ? `<span class="accent-amber">${"★".repeat(stars)}${"☆".repeat(3 - stars)}</span>` : "";
     const statusLabel = completed
-      ? '<span class="text-emerald">✓ COMPLETED (REPLAY)</span>'
+      ? `<span class="text-emerald">✓ COMPLETED</span> ${starText}`
       : unlocked
         ? '<span class="accent-amber">● AVAILABLE</span>'
         : "LOCKED • CLEAR PREVIOUS";
@@ -544,6 +551,7 @@ function setupSector(sectorNumber) {
   gameState.player.hitCooldown = 0;
   gameState.player.health = 100;
   gameState.damageFlash = 0;
+  gameState.sectorHits = 0;
 
   buildTerritoryGrid();
   updateHUD();
@@ -786,6 +794,19 @@ function closeAndMeasureLoop() {
 
 function showVictoryScreen(bonus) {
   playTone(760, 0.16, "triangle", 0.06);
+  const timeBonus = gameState.sectorTimer > 0 ? Math.round(gameState.sectorTimer * 5) : 50;
+  const noHitBonus = gameState.sectorHits === 0 ? 150 : 0;
+  const totalBonus = bonus + timeBonus + noHitBonus;
+  gameState.score += timeBonus + noHitBonus;
+
+  const earnedStars = gameState.sectorHits === 0 ? 3 : gameState.sectorHits === 1 ? 2 : 1;
+  if (!bestStars[gameState.sector] || earnedStars > bestStars[gameState.sector]) {
+    bestStars[gameState.sector] = earnedStars;
+  }
+  if (!bestScores[gameState.sector] || gameState.score > bestScores[gameState.sector]) {
+    bestScores[gameState.sector] = gameState.score;
+  }
+
   completedSectors.add(gameState.sector);
   if (gameState.sector >= unlockedSector && unlockedSector < TOTAL_SECTORS) {
     unlockedSector = gameState.sector + 1;
@@ -793,6 +814,8 @@ function showVictoryScreen(bonus) {
   try {
     localStorage.setItem("cp_unlocked_sector", String(unlockedSector));
     localStorage.setItem("cp_completed_sectors", JSON.stringify([...completedSectors]));
+    localStorage.setItem("cp_best_scores", JSON.stringify(bestScores));
+    localStorage.setItem("cp_best_stars", JSON.stringify(bestStars));
   } catch {
     // Ignore storage errors
   }
@@ -811,7 +834,8 @@ function showVictoryScreen(bonus) {
     spawnBurst(width * 0.75, height * 0.35, CONFIG.colors.amber, 24);
   }
   if (victoryStatsEl) {
-    victoryStatsEl.textContent = `Captured: ${getCapturedPercentage()}%  •  Area: ${Math.round(gameState.measuredArea)} m²  •  Bonus: +${bonus}  •  Total Score: ${gameState.score}`;
+    const starsStr = "★".repeat(earnedStars) + "☆".repeat(3 - earnedStars);
+    victoryStatsEl.textContent = `${starsStr}  •  Captured: ${getCapturedPercentage()}%  •  Area: ${Math.round(gameState.measuredArea)} m²  •  Bonus: +${totalBonus}  •  Score: ${gameState.score}`;
   }
   if (victoryNextBtn) {
     victoryNextBtn.textContent = gameState.sector < TOTAL_SECTORS ? "NEXT SECTOR →" : "PLAY AGAIN →";
@@ -979,6 +1003,7 @@ function updatePlayer(dt) {
         p.hitCooldown = 0.7;
         const dmg = 15 + gameState.sector * 5;
         p.health = Math.max(0, p.health - dmg);
+        gameState.sectorHits++;
         gameState.damageFlash = 0.45;
         hazard.tripped = true;
         playTone(170, 0.18, "sawtooth", 0.05);
