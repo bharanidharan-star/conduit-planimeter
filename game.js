@@ -116,6 +116,7 @@ const gameState = {
   mouse: { x: 0, y: 0, inside: false },
   cores: [],
   hazards: [],
+  cellStates: [], // 2D array: 'uncaptured' | 'captured' | 'safe' | 'danger'
   particles: [],
   pulseTime: 0,
   lastFrameTime: 0,
@@ -446,7 +447,45 @@ function setupSector(sectorNumber) {
   gameState.player.vy = 0;
   gameState.player.hitCooldown = 0;
 
+  buildTerritoryGrid();
   updateHUD();
+}
+
+function buildTerritoryGrid() {
+  const { cols, rows } = gameState.viewport;
+  gameState.cellStates = [];
+  for (let r = 0; r < rows; r++) {
+    const row = [];
+    for (let c = 0; c < cols; c++) {
+      row.push("uncaptured");
+    }
+    gameState.cellStates.push(row);
+  }
+
+  // Mark top-left spawn area as safe territory
+  for (let r = 0; r < Math.min(2, rows); r++) {
+    for (let c = 0; c < Math.min(2, cols); c++) {
+      gameState.cellStates[r][c] = "safe";
+    }
+  }
+
+  // Mark capacitor core cells as safe energy zones
+  for (const core of gameState.cores) {
+    const c = Math.floor(core.gx);
+    const r = Math.floor(core.gy);
+    if (r >= 0 && r < rows && c >= 0 && c < cols) {
+      gameState.cellStates[r][c] = "safe";
+    }
+  }
+
+  // Mark arc-fault hazard cells as dangerous territory
+  for (const hazard of gameState.hazards) {
+    const c = Math.floor(hazard.gx);
+    const r = Math.floor(hazard.gy);
+    if (r >= 0 && r < rows && c >= 0 && c < cols) {
+      gameState.cellStates[r][c] = "danger";
+    }
+  }
 }
 
 // ============================================================================
@@ -551,6 +590,18 @@ function closeAndMeasureLoop() {
       core.captured = true;
       newlyCaptured++;
       spawnBurst(core.x, core.y, CONFIG.colors.core, 16);
+    }
+  }
+
+  // Mark all grid cells inside the closed planimeter loop as captured
+  const { cols, rows } = gameState.viewport;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (isPointInPolygon(c + 0.5, r + 0.5, gameState.loopPoints)) {
+        if (gameState.cellStates[r] && gameState.cellStates[r][c] !== "danger") {
+          gameState.cellStates[r][c] = "captured";
+        }
+      }
     }
   }
 
@@ -832,32 +883,65 @@ function update(dt) {
 
 function drawGrid() {
   const { width, height, offsetX, offsetY, cols, rows } = gameState.viewport;
+  const gs = CONFIG.gridSize;
+  const pad = 2;
+
   ctx.fillStyle = CONFIG.colors.bg;
   ctx.fillRect(0, 0, width, height);
 
+  // Draw clearly visible territory grid cells with state colors
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const state = gameState.cellStates[r] ? gameState.cellStates[r][c] : "uncaptured";
+      const x = offsetX + c * gs + pad;
+      const y = offsetY + r * gs + pad;
+      const size = gs - pad * 2;
+
+      if (state === "captured") {
+        ctx.fillStyle = "rgba(16, 185, 129, 0.24)";
+        ctx.strokeStyle = "rgba(16, 185, 129, 0.58)";
+      } else if (state === "danger") {
+        ctx.fillStyle = "rgba(239, 68, 68, 0.22)";
+        ctx.strokeStyle = "rgba(239, 68, 68, 0.58)";
+      } else if (state === "safe") {
+        ctx.fillStyle = "rgba(34, 211, 238, 0.14)";
+        ctx.strokeStyle = "rgba(34, 211, 238, 0.42)";
+      } else {
+        ctx.fillStyle = "rgba(13, 31, 53, 0.72)";
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.16)";
+      }
+
+      ctx.lineWidth = 1;
+      ctx.fillRect(x, y, size, size);
+      ctx.strokeRect(x, y, size, size);
+    }
+  }
+
+  // Substation major blueprint lines
   ctx.lineWidth = 1;
   for (let c = 0; c <= cols; c++) {
-    const x = offsetX + c * CONFIG.gridSize;
+    const x = offsetX + c * gs;
     ctx.strokeStyle = c % 4 === 0 ? CONFIG.colors.gridMajor : CONFIG.colors.gridMinor;
     ctx.beginPath();
     ctx.moveTo(x, offsetY);
-    ctx.lineTo(x, offsetY + rows * CONFIG.gridSize);
+    ctx.lineTo(x, offsetY + rows * gs);
     ctx.stroke();
   }
   for (let r = 0; r <= rows; r++) {
-    const y = offsetY + r * CONFIG.gridSize;
+    const y = offsetY + r * gs;
     ctx.strokeStyle = r % 4 === 0 ? CONFIG.colors.gridMajor : CONFIG.colors.gridMinor;
     ctx.beginPath();
     ctx.moveTo(offsetX, y);
-    ctx.lineTo(offsetX + cols * CONFIG.gridSize, y);
+    ctx.lineTo(offsetX + cols * gs, y);
     ctx.stroke();
   }
 
+  // Junction nodes at grid intersections
   ctx.fillStyle = CONFIG.colors.junction;
   for (let c = 0; c <= cols; c++) {
     for (let r = 0; r <= rows; r++) {
       ctx.beginPath();
-      ctx.arc(offsetX + c * CONFIG.gridSize, offsetY + r * CONFIG.gridSize, 2, 0, Math.PI * 2);
+      ctx.arc(offsetX + c * gs, offsetY + r * gs, 2.2, 0, Math.PI * 2);
       ctx.fill();
     }
   }

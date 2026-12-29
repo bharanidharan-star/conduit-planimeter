@@ -681,6 +681,55 @@ kbd {
   color: var(--text-muted);
 }
 
+.territory-legend {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 6px 14px;
+  background: rgba(11, 20, 36, 0.85);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  color: #cbd5e1;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.swatch-uncaptured {
+  background: #0d1f35;
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.swatch-captured {
+  background: rgba(16, 185, 129, 0.45);
+  border-color: #10b981;
+}
+
+.swatch-safe {
+  background: rgba(34, 211, 238, 0.3);
+  border-color: #22d3ee;
+}
+
+.swatch-danger {
+  background: rgba(239, 68, 68, 0.42);
+  border-color: #ef4444;
+}
+
 @media (max-width: 780px) {
   .level-grid,
   .instructions-grid {
