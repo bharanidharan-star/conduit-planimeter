@@ -358,20 +358,33 @@ function resizeBgCanvas() {
 
 function renderBackground(dt) {
   const { width, height } = bgState;
-  bgCtx.fillStyle = "#050a12";
+  const t = performance.now() * 0.001;
+
+  bgCtx.fillStyle = "#040810";
   bgCtx.fillRect(0, 0, width, height);
 
-  // Subtle radial glow
-  const grad = bgCtx.createRadialGradient(width * 0.5, height * 0.4, 40, width * 0.5, height * 0.5, width * 0.7);
-  grad.addColorStop(0, "rgba(14, 165, 233, 0.14)");
-  grad.addColorStop(0.5, "rgba(16, 185, 129, 0.04)");
-  grad.addColorStop(1, "rgba(5, 10, 18, 0)");
-  bgCtx.fillStyle = grad;
+  // Dual drifting cinematic neon radial glows
+  const cx1 = width * (0.28 + Math.sin(t * 0.25) * 0.08);
+  const cy1 = height * (0.35 + Math.cos(t * 0.2) * 0.08);
+  const g1 = bgCtx.createRadialGradient(cx1, cy1, 20, cx1, cy1, width * 0.55);
+  g1.addColorStop(0, "rgba(34, 211, 238, 0.2)");
+  g1.addColorStop(0.45, "rgba(14, 165, 233, 0.07)");
+  g1.addColorStop(1, "rgba(4, 8, 16, 0)");
+  bgCtx.fillStyle = g1;
+  bgCtx.fillRect(0, 0, width, height);
+
+  const cx2 = width * (0.74 + Math.cos(t * 0.22) * 0.07);
+  const cy2 = height * (0.68 + Math.sin(t * 0.18) * 0.07);
+  const g2 = bgCtx.createRadialGradient(cx2, cy2, 20, cx2, cy2, width * 0.5);
+  g2.addColorStop(0, "rgba(16, 185, 129, 0.16)");
+  g2.addColorStop(0.5, "rgba(99, 102, 241, 0.06)");
+  g2.addColorStop(1, "rgba(4, 8, 16, 0)");
+  bgCtx.fillStyle = g2;
   bgCtx.fillRect(0, 0, width, height);
 
   // Background circuit grid
   const step = 64;
-  bgCtx.strokeStyle = "rgba(34, 211, 238, 0.06)";
+  bgCtx.strokeStyle = "rgba(34, 211, 238, 0.075)";
   bgCtx.lineWidth = 1;
   bgCtx.beginPath();
   for (let x = 0; x < width; x += step) {
@@ -386,8 +399,9 @@ function renderBackground(dt) {
 
   if (!settings.bgFx) return;
 
-  // Flowing electrical pulses along grid lines
+  // Flowing plasma pulses along grid lines
   for (const p of bgState.pulses) {
+    bgCtx.save();
     if (p.horizontal) {
       p.x += p.speed * dt;
       if (p.x - p.length > width) p.x = -p.length;
@@ -395,7 +409,9 @@ function renderBackground(dt) {
       g.addColorStop(0, "rgba(34, 211, 238, 0)");
       g.addColorStop(1, `rgba(34, 211, 238, ${p.alpha})`);
       bgCtx.strokeStyle = g;
-      bgCtx.lineWidth = 2;
+      bgCtx.shadowColor = "rgba(34, 211, 238, 0.7)";
+      bgCtx.shadowBlur = 10;
+      bgCtx.lineWidth = 2.2;
       bgCtx.beginPath();
       bgCtx.moveTo(p.x - p.length, p.y);
       bgCtx.lineTo(p.x, p.y);
@@ -405,15 +421,43 @@ function renderBackground(dt) {
       if (p.y - p.length > height) p.y = -p.length;
       const g = bgCtx.createLinearGradient(p.x, p.y - p.length, p.x, p.y);
       g.addColorStop(0, "rgba(16, 185, 129, 0)");
-      g.addColorStop(1, `rgba(16, 185, 129, ${p.alpha * 0.85})`);
+      g.addColorStop(1, `rgba(16, 185, 129, ${p.alpha * 0.9})`);
       bgCtx.strokeStyle = g;
-      bgCtx.lineWidth = 2;
+      bgCtx.shadowColor = "rgba(16, 185, 129, 0.65)";
+      bgCtx.shadowBlur = 10;
+      bgCtx.lineWidth = 2.2;
       bgCtx.beginPath();
       bgCtx.moveTo(p.x, p.y - p.length);
       bgCtx.lineTo(p.x, p.y);
       bgCtx.stroke();
     }
+    bgCtx.restore();
   }
+
+  // Subtle ambient lightning arc flicker
+  if (Math.sin(t * 7.3) > 0.94) {
+    const lx = width * (0.15 + ((Math.floor(t * 3) * 37) % 70) / 100);
+    const ly = height * 0.1;
+    bgCtx.save();
+    bgCtx.strokeStyle = "rgba(125, 211, 252, 0.45)";
+    bgCtx.shadowColor = "#22d3ee";
+    bgCtx.shadowBlur = 14;
+    bgCtx.lineWidth = 1.5;
+    bgCtx.beginPath();
+    bgCtx.moveTo(lx, ly);
+    for (let s = 1; s <= 5; s++) {
+      bgCtx.lineTo(lx + (Math.random() - 0.5) * 36, ly + s * (height * 0.12));
+    }
+    bgCtx.stroke();
+    bgCtx.restore();
+  }
+
+  // Cinematic dark vignette
+  const vig = bgCtx.createRadialGradient(width / 2, height / 2, width * 0.28, width / 2, height / 2, width * 0.72);
+  vig.addColorStop(0, "rgba(0, 0, 0, 0)");
+  vig.addColorStop(1, "rgba(2, 5, 12, 0.62)");
+  bgCtx.fillStyle = vig;
+  bgCtx.fillRect(0, 0, width, height);
 }
 
 // ============================================================================
