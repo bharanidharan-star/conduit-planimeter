@@ -1259,32 +1259,40 @@ function drawParticles() {
 }
 
 function drawSpotlightMask() {
-  if (gameState.sector === 3 || gameState.sector === 5) {
+  // Progressive spotlight settings per level (Sector 1 stays fully lit for tutorial)
+  const spotlightByLevel = {
+    2: { darkness: 0.36, speed: 0.38, halfAngle: 0.58, halo: 120 },
+    3: { darkness: 0.68, speed: 0.55, halfAngle: 0.42, halo: 88 },
+    4: { darkness: 0.78, speed: 0.72, halfAngle: 0.38, halo: 76 },
+    5: { darkness: 0.84, speed: 0.92, halfAngle: 0.34, halo: 68 },
+  };
+  const cfg = spotlightByLevel[gameState.sector];
+
+  if (cfg) {
     const { width, height, offsetX, offsetY, cols, rows } = gameState.viewport;
     const cx = offsetX + (cols * CONFIG.gridSize) / 2;
     const cy = offsetY + (rows * CONFIG.gridSize) / 2;
-    const angle = gameState.pulseTime * (gameState.sector === 5 ? 0.85 : 0.55);
-    const coneHalfAngle = gameState.sector === 5 ? 0.38 : 0.42;
-    const coneRadius = Math.max(width, height) * 0.65;
+    const angle = gameState.pulseTime * cfg.speed;
+    const coneRadius = Math.max(width, height) * 0.7;
 
     ctx.save();
-    ctx.fillStyle = "rgba(3, 8, 16, 0.72)";
+    ctx.fillStyle = `rgba(3, 8, 16, ${cfg.darkness})`;
     ctx.beginPath();
     ctx.rect(0, 0, width, height);
     ctx.moveTo(cx, cy);
-    ctx.arc(cx, cy, coneRadius, angle - coneHalfAngle, angle + coneHalfAngle);
+    ctx.arc(cx, cy, coneRadius, angle - cfg.halfAngle, angle + cfg.halfAngle);
     ctx.closePath();
-    ctx.moveTo(gameState.player.x + 88, gameState.player.y);
-    ctx.arc(gameState.player.x, gameState.player.y, 88, 0, Math.PI * 2);
+    ctx.moveTo(gameState.player.x + cfg.halo, gameState.player.y);
+    ctx.arc(gameState.player.x, gameState.player.y, cfg.halo, 0, Math.PI * 2);
     ctx.fill("evenodd");
 
-    ctx.strokeStyle = "rgba(34, 211, 238, 0.35)";
+    ctx.strokeStyle = "rgba(34, 211, 238, 0.32)";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + Math.cos(angle - coneHalfAngle) * coneRadius, cy + Math.sin(angle - coneHalfAngle) * coneRadius);
+    ctx.lineTo(cx + Math.cos(angle - cfg.halfAngle) * coneRadius, cy + Math.sin(angle - cfg.halfAngle) * coneRadius);
     ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + Math.cos(angle + coneHalfAngle) * coneRadius, cy + Math.sin(angle + coneHalfAngle) * coneRadius);
+    ctx.lineTo(cx + Math.cos(angle + cfg.halfAngle) * coneRadius, cy + Math.sin(angle + cfg.halfAngle) * coneRadius);
     ctx.stroke();
     ctx.restore();
   }
