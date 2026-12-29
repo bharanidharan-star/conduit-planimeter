@@ -50,6 +50,13 @@ const targetValueEl = document.getElementById("target-value");
 const coresValueEl = document.getElementById("cores-value");
 const capturedPctValueEl = document.getElementById("captured-pct-value");
 const statusToastEl = document.getElementById("status-toast");
+const tutorialBannerEl = document.getElementById("tutorial-banner");
+const victoryOverlayEl = document.getElementById("victory-overlay");
+const victoryTitleEl = document.getElementById("victory-title");
+const victoryStatsEl = document.getElementById("victory-stats");
+const victoryNextBtn = document.getElementById("victory-next-btn");
+const victoryReplayBtn = document.getElementById("victory-replay-btn");
+const victoryMenuBtn = document.getElementById("victory-menu-btn");
 const hudMenuBtn = document.getElementById("hud-menu-btn");
 const undoBtn = document.getElementById("undo-btn");
 const clearBtn = document.getElementById("clear-btn");
@@ -424,8 +431,11 @@ function setupSector(sectorNumber) {
     return { gx: 2.5, gy: 2.5 };
   };
 
-  const coreCount = Math.min(3 + Math.floor((sectorNumber - 1) / 2), 6);
-  const hazardCount = Math.min(1 + Math.floor(sectorNumber / 2), 4);
+  const coreCount = sectorNumber === 1 ? 2 : Math.min(3 + Math.floor((sectorNumber - 1) / 2), 6);
+  const hazardCount = sectorNumber === 1 ? 0 : Math.min(1 + Math.floor(sectorNumber / 2), 4);
+
+  if (victoryOverlayEl) victoryOverlayEl.hidden = true;
+  if (tutorialBannerEl) tutorialBannerEl.hidden = sectorNumber !== 1;
 
   for (let i = 0; i < coreCount; i++) {
     const cell = pickCell();
@@ -661,25 +671,38 @@ function closeAndMeasureLoop() {
   if (allCaptured && gameState.measuredArea >= gameState.targetArea * 0.5) {
     const bonus = Math.round(gameState.measuredArea + newlyCaptured * 100);
     gameState.score += bonus;
-    playTone(760, 0.16, "triangle", 0.06);
-
-    if (gameState.sector >= unlockedSector && unlockedSector < TOTAL_SECTORS) {
-      unlockedSector = gameState.sector + 1;
-      try {
-        localStorage.setItem("cp_unlocked_sector", String(unlockedSector));
-      } catch {
-        // Ignore storage errors
-      }
-    }
-
-    const nextSector = gameState.sector < TOTAL_SECTORS ? gameState.sector + 1 : 1;
-    showToast(`SECTOR ${String(gameState.sector).padStart(2, "0")} CLEARED (+${bonus})`);
-    updateHUD();
-    setTimeout(() => setupSector(nextSector), 1300);
+    showVictoryScreen(bonus);
   } else {
     playTone(540, 0.1, "sine", 0.04);
     showToast(`MEASURED ${Math.round(gameState.measuredArea)} m² • ${newlyCaptured} CORES ENCLOSED`);
     updateHUD();
+  }
+}
+
+function showVictoryScreen(bonus) {
+  playTone(760, 0.16, "triangle", 0.06);
+  if (gameState.sector >= unlockedSector && unlockedSector < TOTAL_SECTORS) {
+    unlockedSector = gameState.sector + 1;
+    try {
+      localStorage.setItem("cp_unlocked_sector", String(unlockedSector));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  gameState.running = false;
+  updateHUD();
+
+  if (victoryTitleEl) {
+    victoryTitleEl.textContent = `SECTOR ${String(gameState.sector).padStart(2, "0")} CLEARED`;
+  }
+  if (victoryStatsEl) {
+    victoryStatsEl.textContent = `Captured: ${getCapturedPercentage()}%  •  Area: ${Math.round(gameState.measuredArea)} m²  •  Bonus: +${bonus}  •  Total Score: ${gameState.score}`;
+  }
+  if (victoryNextBtn) {
+    victoryNextBtn.textContent = gameState.sector < TOTAL_SECTORS ? "NEXT SECTOR →" : "PLAY AGAIN →";
+  }
+  if (victoryOverlayEl) {
+    victoryOverlayEl.hidden = false;
   }
 }
 
@@ -1217,6 +1240,32 @@ hudMenuBtn.addEventListener("click", () => {
   playTone(440, 0.06, "sine");
   showScreen("menu");
 });
+
+if (victoryNextBtn) {
+  victoryNextBtn.addEventListener("click", () => {
+    const nextSector = gameState.sector < TOTAL_SECTORS ? gameState.sector + 1 : 1;
+    playTone(620, 0.09, "triangle");
+    setupSector(nextSector);
+    gameState.running = true;
+    showToast(`SECTOR ${String(nextSector).padStart(2, "0")} ONLINE`);
+  });
+}
+
+if (victoryReplayBtn) {
+  victoryReplayBtn.addEventListener("click", () => {
+    playTone(520, 0.08, "sine");
+    setupSector(gameState.sector);
+    gameState.running = true;
+  });
+}
+
+if (victoryMenuBtn) {
+  victoryMenuBtn.addEventListener("click", () => {
+    playTone(440, 0.06, "sine");
+    if (victoryOverlayEl) victoryOverlayEl.hidden = true;
+    showScreen("menu");
+  });
+}
 
 undoBtn.addEventListener("click", () => {
   if (gameState.loopPoints.length > 0 && !gameState.loopClosed) {

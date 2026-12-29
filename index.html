@@ -247,8 +247,25 @@
       </div>
 
       <main class="canvas-stage">
+        <div class="tutorial-banner" id="tutorial-banner" hidden>
+          <strong>TUTORIAL &bull; SECTOR 01:</strong>
+          Move with <kbd>WASD</kbd>/<kbd>ARROWS</kbd>. Click junctions (or press <kbd>SPACE</kbd>) to trace a loop around the <span class="text-emerald">green cores</span>, then click the <span class="text-amber">amber start node</span> to capture. <em>No hazards in Sector 01!</em>
+        </div>
         <canvas id="game-canvas" width="960" height="580" aria-label="Conduit Planimeter Game Canvas"></canvas>
         <div class="toast" id="status-toast" role="status" aria-live="polite"></div>
+
+        <div class="victory-overlay" id="victory-overlay" hidden>
+          <div class="panel-card panel-card-compact">
+            <p class="panel-kicker text-emerald">SECTOR COMPLETE</p>
+            <h2 id="victory-title">SECTOR 01 CLEARED</h2>
+            <p class="exit-copy" id="victory-stats">Territory captured successfully.</p>
+            <div class="exit-actions">
+              <button id="victory-next-btn" class="btn btn-primary" type="button">NEXT SECTOR &rarr;</button>
+              <button id="victory-replay-btn" class="btn btn-secondary" type="button">REPLAY</button>
+              <button id="victory-menu-btn" class="btn btn-secondary" type="button">MENU</button>
+            </div>
+          </div>
+        </div>
       </main>
 
       <footer class="hud-footer">
